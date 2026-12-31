@@ -66,12 +66,12 @@ export async function focusReportRoutes(fastify: FastifyInstance) {
     });
   });
 
-const CalibrationQuerySchema = z.object({
-  startAt: z.string().optional(),
-  endAt: z.string().optional(),
-  policyVersion: z.string().optional(),
-  minSamples: z.coerce.number().optional(),
-});
+  const CalibrationQuerySchema = z.object({
+    startAt: z.string().optional(),
+    endAt: z.string().optional(),
+    policyVersion: z.string().optional(),
+    minSamples: z.coerce.number().optional(),
+  });
 
   // GET /api/v1/focus-report/evaluation-summary - Retrieve aggregated evaluation metrics
   fastify.get('/evaluation-summary', { preHandler: [authenticate] }, async (request, reply) => {
@@ -106,4 +106,3 @@ const CalibrationQuerySchema = z.object({
     });
   });
 }
-

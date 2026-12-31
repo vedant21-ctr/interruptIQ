@@ -2,21 +2,28 @@ name: CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   pull_request:
-    branches: [ main, master ]
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-test:
+  quality-and-tests:
     runs-on: ubuntu-latest
 
     services:
       postgres:
-        image: postgres:15
+        image: postgres:15-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: interruptiq
+          POSTGRES_DB: interrupt_iq_test
         ports:
           - 5432:5432
         options: >-
@@ -25,38 +32,84 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/interruptiq?schema=public
-      JWT_SECRET: supersecretjwtkeyforci testing12345
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/interrupt_iq_test?schema=public
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/interrupt_iq_test?schema=public
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-test-jwt-secret-key-do-not-use-in-prod
 
     steps:
-    - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Install pnpm
-      uses: pnpm/action-setup@v3
-      with:
-        version: 9
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9.15.9
 
-    - name: Set up Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 20
-        cache: 'pnpm'
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
 
-    - name: Install dependencies
-      run: pnpm install --frozen-lockfile
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-    - name: Run Prisma migrations
-      run: pnpm --filter api exec prisma db push
+      - name: Validate Prisma schema & generate client
+        run: |
+          pnpm --filter @interrupt-iq/api exec prisma validate
+          pnpm --filter @interrupt-iq/api exec prisma generate
 
-    - name: Run type check
-      run: pnpm exec tsc --noEmit
+      - name: Apply Prisma migrations
+        run: pnpm --filter @interrupt-iq/api exec prisma migrate deploy
 
-    - name: Run lint
-      run: pnpm run lint
+      - name: Check formatting
+        run: pnpm run format:check
 
-    - name: Run build
-      run: pnpm run build
+      - name: Run ESLint
+        run: pnpm run lint
 
-    - name: Run tests
-      run: pnpm run test
+      - name: Run TypeScript typecheck
+        run: pnpm run typecheck
+
+      - name: Run workspace production build
+        run: pnpm run build
+
+      - name: Run unit and integration tests with coverage
+        run: pnpm run test:coverage
+
+      - name: Upload coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-coverage
+          path: |
+            packages/shared/coverage
+            apps/api/coverage
+            apps/web/coverage
+          retention-days: 14
+
+  docker-build:
+    runs-on: ubuntu-latest
+    needs: quality-and-tests
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build API Docker image
+        run: docker build -f apps/api/Dockerfile -t interruptiq-api:ci .
+
+      - name: Build Web Docker image
+        run: docker build -f apps/web/Dockerfile -t interruptiq-web:ci .

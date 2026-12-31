@@ -4,7 +4,7 @@ import { FastifyInstance } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env';
 
-import { isDatabaseAvailable } from './test-db';
+import { isDatabaseAvailable, requireTestDatabase } from './test-db';
 
 describe('Episodic Memory Engine Integration', () => {
   let app: FastifyInstance;
@@ -19,7 +19,7 @@ describe('Episodic Memory Engine Integration', () => {
     app = buildApp();
     await app.ready();
 
-    if (!(await isDatabaseAvailable(app.prisma))) return;
+    await requireTestDatabase(app.prisma);
 
     // Create a test user
     const user = await app.prisma.user.create({
@@ -112,7 +112,7 @@ describe('Episodic Memory Engine Integration', () => {
   });
 
   describe('Memory Episode Creation & Lifecycle', () => {
-    it.skipIf(!userId)('should create a memory episode successfully and build feedback summary', async () => {
+    it('should create a memory episode successfully and build feedback summary', async () => {
       // Add feedback to the decision first
       await app.prisma.feedback.create({
         data: {
@@ -146,7 +146,7 @@ describe('Episodic Memory Engine Integration', () => {
       episodeId = body.episode.id;
     });
 
-    it.skipIf(!userId)('should prevent duplicate memory episodes for the same decision with 400', async () => {
+    it('should prevent duplicate memory episodes for the same decision with 400', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/memory',
@@ -161,7 +161,7 @@ describe('Episodic Memory Engine Integration', () => {
       expect(body.message).toContain('already exists');
     });
 
-    it.skipIf(!userId)('should fetch a single memory episode by ID', async () => {
+    it('should fetch a single memory episode by ID', async () => {
       const response = await app.inject({
         method: 'GET',
         url: `/api/v1/memory/${episodeId}`,
@@ -192,7 +192,7 @@ describe('Episodic Memory Engine Integration', () => {
       }
     });
 
-    it.skipIf(!userId)('should list and search memory episodes', async () => {
+    it('should list and search memory episodes', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/memory/search',
@@ -205,7 +205,7 @@ describe('Episodic Memory Engine Integration', () => {
       expect(body.total).toBe(2);
     });
 
-    it.skipIf(!userId)('should filter by decisionType', async () => {
+    it('should filter by decisionType', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/memory/search',
@@ -219,7 +219,7 @@ describe('Episodic Memory Engine Integration', () => {
       expect(body.items[0].decisionType).toBe('BATCH');
     });
 
-    it.skipIf(!userId)('should filter by event category', async () => {
+    it('should filter by event category', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/memory/search',
@@ -233,7 +233,7 @@ describe('Episodic Memory Engine Integration', () => {
       expect(body.items[0].decisionType).toBe('IMMEDIATE');
     });
 
-    it.skipIf(!userId)('should search by keyword in explanation or matchedRules', async () => {
+    it('should search by keyword in explanation or matchedRules', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/memory/search',
@@ -249,7 +249,7 @@ describe('Episodic Memory Engine Integration', () => {
   });
 
   describe('Prisma Decision Deletion Safety Rule', () => {
-    it.skipIf(!userId)('should keep the memory episode intact after deleting the parent decision', async () => {
+    it('should keep the memory episode intact after deleting the parent decision', async () => {
       // 1. Delete parent decision
       await app.prisma.decision.delete({
         where: { id: decisionId },

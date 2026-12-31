@@ -29,8 +29,16 @@ export async function eventsRoutes(fastify: FastifyInstance) {
             title: { type: 'string' },
             body: { type: 'string' },
             category: { type: 'string', enum: ['social', 'development', 'system', 'urgent'] },
-            priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent'], default: 'medium' },
-            status: { type: 'string', enum: ['pending', 'processed', 'ignored'], default: 'pending' },
+            priority: {
+              type: 'string',
+              enum: ['low', 'medium', 'high', 'urgent'],
+              default: 'medium',
+            },
+            status: {
+              type: 'string',
+              enum: ['pending', 'processed', 'ignored'],
+              default: 'pending',
+            },
             payload: { type: 'object', additionalProperties: true, nullable: true },
             metadata: { type: 'object', additionalProperties: true, nullable: true },
           },

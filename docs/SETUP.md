@@ -1,31 +1,85 @@
 # Local Development Setup Guide
 
 ## Requirements
-* Node.js (version 18+ or 20+ is recommended, version 14 is supported for test suites using custom configurations).
-* PostgreSQL database instance.
-* PNPM package manager (`npm install -g pnpm`).
+
+- **Node.js:** `20 LTS` (see `.nvmrc`; `>=20.0.0` supported)
+- **pnpm:** `9.15.9` (`packageManager` in root `package.json`)
+- **PostgreSQL 15** & **Redis 7** (provided via `docker-compose.yml`)
 
 ## Installation Steps
 
-1. Install project dependencies:
+1. Install project dependencies deterministically:
+
    ```bash
-   pnpm install
+   pnpm install --frozen-lockfile
    ```
 
-2. Copy env template and set credentials:
+2. Copy the environment template:
+
    ```bash
    cp .env.example .env
    ```
 
-3. Sync database schemas:
+3. Start PostgreSQL and Redis:
+
    ```bash
-   pnpm --filter @interrupt-iq/api prisma db push
+   docker compose up -d postgres redis
    ```
 
-4. Boot the development services:
+4. Generate Prisma client and apply migrations to the development database:
+
+   ```bash
+   set -a && source .env && set +a
+   pnpm --filter @interrupt-iq/api exec prisma generate
+   pnpm --filter @interrupt-iq/api exec prisma migrate deploy
+   ```
+
+5. Boot the development services (API on `:3001`, Web on `:5173`):
    ```bash
    pnpm run dev
    ```
 
+## Running Tests & Coverage
+
+Integration tests in `apps/api` use an isolated `interrupt_iq_test` database by default (`TEST_DATABASE_URL` in `apps/api/vitest.config.ts`) and will refuse to run against non-test databases.
+
+1. Create and migrate the test database once:
+
+   ```bash
+   docker exec interrupt-iq-postgres psql -U postgres -c "CREATE DATABASE interrupt_iq_test;"
+   DATABASE_URL="postgresql://postgres:postgres@localhost:5432/interrupt_iq_test?schema=public" \
+     pnpm --filter @interrupt-iq/api exec prisma migrate deploy
+   ```
+
+2. Run all quality checks and test suites:
+
+   ```bash
+   pnpm run format:check
+   pnpm run lint
+   pnpm run typecheck
+   pnpm run build
+   pnpm run test
+   pnpm run test:coverage
+   ```
+
+3. Run an individual workspace suite:
+   ```bash
+   pnpm --filter @interrupt-iq/api test
+   pnpm --filter @interrupt-iq/shared test
+   pnpm --filter @interrupt-iq/web test
+   ```
+
+## Docker Full-Stack Verification
+
+```bash
+docker compose up -d --build
+curl http://localhost:3001/health
+curl http://localhost:3001/ready
+curl http://localhost:3001/live
+curl -I http://localhost:80/
+```
+
 ## Troubleshooting
-* **Module resolution error:** If compiler fails to locate workspace package paths, ensure `tsconfig.base.json` paths matches the packages folder locations.
+
+- **Prisma CLI cannot find `DATABASE_URL`:** Prisma reads `apps/api/.env` by default when run inside `apps/api`. Export variables from the root `.env` (`set -a && source .env && set +a`) before running `prisma` commands.
+- **Module resolution error:** Ensure workspace packages are built (`pnpm --filter "./packages/*" build`) and `tsconfig.base.json` path mappings match `packages/*`.

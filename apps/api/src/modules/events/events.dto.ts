@@ -17,14 +17,16 @@ export const EventQuerySchema = z.object({
   source: z.string().optional(),
   category: z.string().optional(),
   priority: z.string().optional(),
-  
+
   // Searching
   title: z.string().optional(),
   sender: z.string().optional(),
-  
+
   // Pagination
   page: z.preprocess((val) => parseInt(val as string, 10), z.number().int().min(1)).default(1),
-  limit: z.preprocess((val) => parseInt(val as string, 10), z.number().int().min(1).max(100)).default(20),
+  limit: z
+    .preprocess((val) => parseInt(val as string, 10), z.number().int().min(1).max(100))
+    .default(20),
 });
 
 export type CreateEventDto = z.infer<typeof CreateEventSchema>;

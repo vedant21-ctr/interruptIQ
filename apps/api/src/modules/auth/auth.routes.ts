@@ -95,11 +95,9 @@ export async function authRoutes(fastify: FastifyInstance) {
       });
 
       // Generate JWT
-      const token = jwt.sign(
-        { userId: user.id, email: user.email },
-        env.JWT_SECRET,
-        { expiresIn: '1d' }
-      );
+      const token = jwt.sign({ userId: user.id, email: user.email }, env.JWT_SECRET, {
+        expiresIn: '1d',
+      });
 
       return reply.status(201).send({
         success: true,
@@ -183,11 +181,9 @@ export async function authRoutes(fastify: FastifyInstance) {
       }
 
       // Generate JWT
-      const token = jwt.sign(
-        { userId: user.id, email: user.email },
-        env.JWT_SECRET,
-        { expiresIn: '1d' }
-      );
+      const token = jwt.sign({ userId: user.id, email: user.email }, env.JWT_SECRET, {
+        expiresIn: '1d',
+      });
 
       return reply.status(200).send({
         success: true,

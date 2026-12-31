@@ -15,7 +15,7 @@ export function Header({
   loading,
   sync,
   handleLogout,
-  token
+  token,
 }: HeaderProps) {
   return (
     <header className="relative z-10 bg-zinc-950/80 border-b border-zinc-800/80 px-6 py-4 flex items-center justify-between backdrop-blur-md">
@@ -25,14 +25,30 @@ export function Header({
         </div>
         <div>
           <h1 className="text-xl font-bold tracking-tight">
-            Interrupt<span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-fuchsia-400">IQ</span>
+            Interrupt
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-fuchsia-400">
+              IQ
+            </span>
           </h1>
-          <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">AI Context Gateway Simulator</p>
+          <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
+            AI Context Gateway Simulator
+          </p>
         </div>
       </div>
 
       <nav className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 p-1 rounded-xl">
-        {(['dashboard', 'report', 'context', 'injector', 'decisions', 'feedback', 'memory', 'settings'] as const).map((page) => (
+        {(
+          [
+            'dashboard',
+            'report',
+            'context',
+            'injector',
+            'decisions',
+            'feedback',
+            'memory',
+            'settings',
+          ] as const
+        ).map((page) => (
           <button
             key={page}
             onClick={() => setActivePage(page)}
@@ -54,7 +70,7 @@ export function Header({
           <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
         </span>
         <span className="text-[11px] font-bold text-zinc-400">Host: Online</span>
-        
+
         {token && (
           <button
             onClick={handleLogout}

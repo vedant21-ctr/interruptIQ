@@ -50,7 +50,9 @@ export class GoogleCalendarAdapter implements IntegrationAdapter {
 
     const data = (await response.json()) as any;
     if (!data.access_token) {
-      throw new Error(`Google OAuth code exchange failed: ${data.error_description || 'Unknown error'}`);
+      throw new Error(
+        `Google OAuth code exchange failed: ${data.error_description || 'Unknown error'}`
+      );
     }
 
     return {

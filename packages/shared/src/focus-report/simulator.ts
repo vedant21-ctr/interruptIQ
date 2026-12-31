@@ -65,19 +65,17 @@ export function runReplaySimulator(
   }
 
   // 4. Calculate Focus Report Metrics
-  const metrics = calculateFocusReportMetrics(
-    processedRecords,
-    decisions,
-    reviews,
-    config
-  );
+  const metrics = calculateFocusReportMetrics(processedRecords, decisions, reviews, config);
 
   // 5. Select 20-item Sampled Review Queue
   const reviewMap = new Map<string, DecisionReview>();
   reviews.forEach((rv) => reviewMap.set(rv.interruptionId, rv));
 
   const delayedDecisions = decisions.filter(
-    (d) => d.outcome === 'DELAY_TO_MEETING_END' || d.outcome === 'DELAY_TO_BOUNDARY' || d.outcome === 'BATCH'
+    (d) =>
+      d.outcome === 'DELAY_TO_MEETING_END' ||
+      d.outcome === 'DELAY_TO_BOUNDARY' ||
+      d.outcome === 'BATCH'
   );
 
   const sampledQueue = delayedDecisions.slice(0, 20).map((dec) => {

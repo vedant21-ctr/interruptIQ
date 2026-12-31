@@ -1,15 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { AnimatePresence, motion } from 'framer-motion';
-import {
-  Activity,
-  Cpu,
-  Send,
-  Sliders,
-  AlertTriangle,
-  Lock,
-  UserPlus
-} from 'lucide-react';
+import { Activity, Cpu, Send, Sliders, AlertTriangle, Lock, UserPlus } from 'lucide-react';
 
 import { EventLog, DecisionLog, CriticEvaluationLog } from './types';
 import { Header } from './components/Header';
@@ -27,7 +19,16 @@ const API_BASE = 'http://localhost:3001/api/v1';
 export default function App() {
   // Navigation & Authentication state variables
   const [token, setToken] = useState<string | null>(localStorage.getItem('iiq_token'));
-  const [activePage, setActivePage] = useState<'dashboard' | 'report' | 'context' | 'injector' | 'decisions' | 'feedback' | 'memory' | 'settings'>('dashboard');
+  const [activePage, setActivePage] = useState<
+    | 'dashboard'
+    | 'report'
+    | 'context'
+    | 'injector'
+    | 'decisions'
+    | 'feedback'
+    | 'memory'
+    | 'settings'
+  >('dashboard');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,12 +67,16 @@ export default function App() {
   const [eventSource, setEventSource] = useState('Slack');
   const [eventSender, setEventSender] = useState('Alice (Product Manager)');
   const [eventTitle, setEventTitle] = useState('Launch blocker issue');
-  const [eventBody, setEventBody] = useState('The staging server deployment pipeline has failed. Need immediate inspect.');
+  const [eventBody, setEventBody] = useState(
+    'The staging server deployment pipeline has failed. Need immediate inspect.'
+  );
   const [eventCategory, setEventCategory] = useState('urgent');
   const [eventPriority, setEventPriority] = useState('high');
 
   // History search query filters parameters
-  const [decisionFilter, setDecisionFilter] = useState<'ALL' | 'IMMEDIATE' | 'BATCH' | 'IGNORE'>('ALL');
+  const [decisionFilter, setDecisionFilter] = useState<'ALL' | 'IMMEDIATE' | 'BATCH' | 'IGNORE'>(
+    'ALL'
+  );
   const [memorySearch, setMemorySearch] = useState('');
   const [feedbackComment, setFeedbackComment] = useState('');
 
@@ -152,7 +157,6 @@ export default function App() {
       // Load index database memories
       const memsRes = await axios.post(`${API_BASE}/memory/retrieve`, { limit: 10 }, { headers });
       setMemories(memsRes.data.items);
-
     } catch (err: any) {
       if (err.response?.status === 401) {
         handleLogout();
@@ -244,7 +248,7 @@ export default function App() {
         { decisionId: decision.id },
         { headers }
       );
-      
+
       // Fetch matching semantic retrieve database items
       const retrievalRes = await axios.post(
         `${API_BASE}/memory/retrieve`,
@@ -276,7 +280,6 @@ export default function App() {
       // Sync active states views
       await syncPlatformMetrics(token);
       setActivePage('injector');
-
     } catch (err: any) {
       setError(err.response?.data?.message || err.message || 'Simulation pipeline failed');
     } finally {
@@ -285,7 +288,10 @@ export default function App() {
   };
 
   // Submit User Feedback overrides
-  const handleFeedback = async (decisionId: string, action: 'ACCEPTED' | 'OVERRIDDEN' | 'DISMISSED') => {
+  const handleFeedback = async (
+    decisionId: string,
+    action: 'ACCEPTED' | 'OVERRIDDEN' | 'DISMISSED'
+  ) => {
     if (!token) return;
     setLoading(true);
     try {
@@ -325,9 +331,14 @@ export default function App() {
 
           <div className="text-center mb-8">
             <h1 className="text-2xl font-black tracking-tight text-white">
-              Interrupt<span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-fuchsia-400">IQ</span>
+              Interrupt
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-fuchsia-400">
+                IQ
+              </span>
             </h1>
-            <p className="text-xs text-zinc-500 mt-1 uppercase tracking-widest font-bold">Simulator Login & Scaffolding</p>
+            <p className="text-xs text-zinc-500 mt-1 uppercase tracking-widest font-bold">
+              Simulator Login & Scaffolding
+            </p>
           </div>
 
           {error && (
@@ -340,7 +351,9 @@ export default function App() {
           <form onSubmit={handleAuth} className="space-y-4">
             {authMode === 'register' && (
               <div>
-                <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">Operator Name</label>
+                <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">
+                  Operator Name
+                </label>
                 <input
                   type="text"
                   value={authName}
@@ -351,7 +364,9 @@ export default function App() {
             )}
 
             <div>
-              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">Email address</label>
+              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">
+                Email address
+              </label>
               <input
                 type="email"
                 value={authEmail}
@@ -361,7 +376,9 @@ export default function App() {
             </div>
 
             <div>
-              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">Security Password</label>
+              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">
+                Security Password
+              </label>
               <input
                 type="password"
                 value={authPassword}
@@ -384,8 +401,14 @@ export default function App() {
               onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}
               className="text-zinc-400 hover:text-violet-400 transition-all font-semibold flex items-center justify-center gap-1.5 mx-auto"
             >
-              {authMode === 'login' ? <UserPlus className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-              {authMode === 'login' ? 'Create new operator account' : 'Access existing operator account'}
+              {authMode === 'login' ? (
+                <UserPlus className="w-4 h-4" />
+              ) : (
+                <Lock className="w-4 h-4" />
+              )}
+              {authMode === 'login'
+                ? 'Create new operator account'
+                : 'Access existing operator account'}
             </button>
           </div>
         </div>
@@ -416,13 +439,17 @@ export default function App() {
             <Activity className="w-4 h-4 text-violet-400" />
             {error}
           </span>
-          <button onClick={() => setError(null)} className="text-zinc-500 hover:text-zinc-300 font-bold">×</button>
+          <button
+            onClick={() => setError(null)}
+            className="text-zinc-500 hover:text-zinc-300 font-bold"
+          >
+            ×
+          </button>
         </div>
       )}
 
       {/* Main Grid Workspace */}
       <main className="relative z-10 flex-1 p-6 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-6">
-        
         {/* Left Side: Context customizer and quick telemetry */}
         <section className="lg:col-span-4 flex flex-col gap-6">
           {/* Active Context details panel */}
@@ -435,36 +462,58 @@ export default function App() {
             {context ? (
               <div className="space-y-3">
                 <div className="flex justify-between items-center bg-zinc-900/80 border border-zinc-850 p-2.5 rounded-xl">
-                  <span className="text-[10px] text-zinc-500 uppercase font-black">Focus Score Gauge</span>
-                  <span className="text-xs font-bold text-violet-400">{context.focusLevel || 80}/100</span>
+                  <span className="text-[10px] text-zinc-500 uppercase font-black">
+                    Focus Score Gauge
+                  </span>
+                  <span className="text-xs font-bold text-violet-400">
+                    {context.focusLevel || 80}/100
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="p-2.5 bg-zinc-900/80 border border-zinc-850 rounded-xl">
-                    <span className="text-[9px] text-zinc-500 uppercase font-bold">Working Mode</span>
-                    <p className="text-xs text-zinc-200 mt-1 font-semibold capitalize">{context.workingMode || 'Deep work'}</p>
+                    <span className="text-[9px] text-zinc-500 uppercase font-bold">
+                      Working Mode
+                    </span>
+                    <p className="text-xs text-zinc-200 mt-1 font-semibold capitalize">
+                      {context.workingMode || 'Deep work'}
+                    </p>
                   </div>
                   <div className="p-2.5 bg-zinc-900/80 border border-zinc-850 rounded-xl">
-                    <span className="text-[9px] text-zinc-500 uppercase font-bold">Current Activity</span>
-                    <p className="text-xs text-zinc-200 mt-1 font-semibold capitalize">{context.activity}</p>
+                    <span className="text-[9px] text-zinc-500 uppercase font-bold">
+                      Current Activity
+                    </span>
+                    <p className="text-xs text-zinc-200 mt-1 font-semibold capitalize">
+                      {context.activity}
+                    </p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="p-2.5 bg-zinc-900/80 border border-zinc-850 rounded-xl">
-                    <span className="text-[9px] text-zinc-500 uppercase font-bold">Battery Status</span>
+                    <span className="text-[9px] text-zinc-500 uppercase font-bold">
+                      Battery Status
+                    </span>
                     <p className="text-xs text-zinc-200 mt-1 font-semibold">{context.battery}%</p>
                   </div>
                   <div className="p-2.5 bg-zinc-900/80 border border-zinc-850 rounded-xl">
-                    <span className="text-[9px] text-zinc-500 uppercase font-bold">Network Connection</span>
-                    <p className="text-xs text-zinc-200 mt-1 font-semibold capitalize">{context.network}</p>
+                    <span className="text-[9px] text-zinc-500 uppercase font-bold">
+                      Network Connection
+                    </span>
+                    <p className="text-xs text-zinc-200 mt-1 font-semibold capitalize">
+                      {context.network}
+                    </p>
                   </div>
                 </div>
 
                 {context.currentTask && (
                   <div className="p-2.5 bg-zinc-900/80 border border-zinc-850 rounded-xl">
-                    <span className="text-[9px] text-zinc-500 uppercase font-bold">Current Task Focus</span>
-                    <p className="text-xs text-zinc-400 mt-1 font-medium italic">"{context.currentTask}"</p>
+                    <span className="text-[9px] text-zinc-500 uppercase font-bold">
+                      Current Task Focus
+                    </span>
+                    <p className="text-xs text-zinc-400 mt-1 font-medium italic">
+                      &quot;{context.currentTask}&quot;
+                    </p>
                   </div>
                 )}
               </div>
@@ -484,7 +533,9 @@ export default function App() {
 
             <form onSubmit={handleInjectEvent} className="space-y-4">
               <div>
-                <label className="text-[9px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">Notification Source</label>
+                <label className="text-[9px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">
+                  Notification Source
+                </label>
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={eventSource}
@@ -506,7 +557,9 @@ export default function App() {
               </div>
 
               <div>
-                <label className="text-[9px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">Priority & Category</label>
+                <label className="text-[9px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">
+                  Priority & Category
+                </label>
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={eventPriority}
@@ -532,7 +585,9 @@ export default function App() {
               </div>
 
               <div>
-                <label className="text-[9px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">Title</label>
+                <label className="text-[9px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">
+                  Title
+                </label>
                 <input
                   type="text"
                   value={eventTitle}
@@ -542,7 +597,9 @@ export default function App() {
               </div>
 
               <div>
-                <label className="text-[9px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">Body Message</label>
+                <label className="text-[9px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">
+                  Body Message
+                </label>
                 <textarea
                   value={eventBody}
                   onChange={(e) => setEventBody(e.target.value)}
@@ -566,7 +623,6 @@ export default function App() {
         {/* Right Side: View Tabs Layout Container */}
         <section className="lg:col-span-8 flex flex-col gap-6 min-h-[500px]">
           <AnimatePresence mode="wait">
-            
             {/* VIEW: DASHBOARD */}
             {activePage === 'dashboard' && (
               <motion.div
@@ -711,16 +767,11 @@ export default function App() {
                 exit={{ opacity: 0, y: -15 }}
                 transition={{ duration: 0.15 }}
               >
-                <SettingsPage
-                  token={token}
-                  apiBase={API_BASE}
-                />
+                <SettingsPage token={token} apiBase={API_BASE} />
               </motion.div>
             )}
-
           </AnimatePresence>
         </section>
-
       </main>
     </div>
   );

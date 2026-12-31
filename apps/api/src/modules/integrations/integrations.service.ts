@@ -22,7 +22,11 @@ export class IntegrationsService {
     this.googleAdapter = new GoogleCalendarAdapter();
   }
 
-  async getAuthorizationUrl(userId: string, provider: 'slack' | 'google', state: string): Promise<string> {
+  async getAuthorizationUrl(
+    userId: string,
+    provider: 'slack' | 'google',
+    state: string
+  ): Promise<string> {
     if (provider === 'slack') {
       return this.slackAdapter.getAuthorizationUrl(userId, state);
     }
@@ -183,7 +187,10 @@ export class IntegrationsService {
    * runs pure Shadow Policy, and persists normalized event/calendar records
    * WITHOUT raw message text or calendar titles/attendees.
    */
-  async runHistoricalSync(userId: string, provider: 'slack' | 'google'): Promise<NormalizedSyncResultSummary> {
+  async runHistoricalSync(
+    userId: string,
+    provider: 'slack' | 'google'
+  ): Promise<NormalizedSyncResultSummary> {
     const connection = await this.repository.findConnection(userId, provider);
     if (!connection || connection.status === 'paused' || connection.status === 'disconnected') {
       return { provider, interruptionsCount: 0, calendarBlocksCount: 0 };

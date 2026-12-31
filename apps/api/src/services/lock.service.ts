@@ -19,7 +19,7 @@ export class LockService {
     if (ttlMs <= 0 || !isFinite(ttlMs)) {
       throw new Error('TTL must be a finite positive number');
     }
-    
+
     if (!key || key.trim() === '') {
       throw new Error('Lock key must be non-empty');
     }
@@ -33,11 +33,11 @@ export class LockService {
 
     // Use atomic SET with NX (only if not exists) and PX (expire time in ms)
     const result = await client.set(key, token, 'NX', 'PX', ttlMs);
-    
+
     if (result === 'OK') {
       return { key, token, ttlMs };
     }
-    
+
     // Redis confirmed the key already exists
     return null;
   }
@@ -69,7 +69,7 @@ export class LockService {
 
     // eval(script, numkeys, key, arg)
     const result = await client.eval(luaScript, 1, lock.key, lock.token);
-    
+
     return result === 1;
   }
 }

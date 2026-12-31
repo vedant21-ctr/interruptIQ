@@ -1,10 +1,6 @@
 export type FocusState = 'ooo' | 'meeting' | 'focus_block' | 'quiet_window' | 'available';
 
-export type PolicyOutcome =
-  | 'DELIVER'
-  | 'DELAY_TO_MEETING_END'
-  | 'DELAY_TO_BOUNDARY'
-  | 'BATCH';
+export type PolicyOutcome = 'DELIVER' | 'DELAY_TO_MEETING_END' | 'DELAY_TO_BOUNDARY' | 'BATCH';
 
 export type PolicyVersion = 'shadow-v0.1';
 
@@ -23,8 +19,8 @@ export interface UserSettings {
   userId: string;
   workingHours: {
     start: string; // e.g. "09:00"
-    end: string;   // e.g. "18:00"
-    tz: string;    // e.g. "America/New_York"
+    end: string; // e.g. "18:00"
+    tz: string; // e.g. "America/New_York"
   };
   recoveryMinutesAssumption: number; // default 23
   quietWindowThresholdMinutes: number; // default 45
@@ -38,7 +34,7 @@ export interface UserSettings {
 export interface DerivedCalendarBlock {
   id: string;
   start: string; // ISO 8601
-  end: string;   // ISO 8601
+  end: string; // ISO 8601
   kind: 'ooo' | 'meeting' | 'focus_block' | 'other';
   isBusy: boolean;
   attendeeCount: number;
@@ -73,10 +69,7 @@ export interface ShadowDecision {
 export type ReviewVerdict = 'hurt' | 'fine' | 'unsure';
 
 export type HarmCategory =
-  | 'FALSE_POSITIVE_URGENCY'
-  | 'VIP_SENDER_MISSED'
-  | 'NEEDED_IMMEDIATE_REPLY'
-  | 'OTHER';
+  'FALSE_POSITIVE_URGENCY' | 'VIP_SENDER_MISSED' | 'NEEDED_IMMEDIATE_REPLY' | 'OTHER';
 
 export interface DecisionReview {
   id: string;
@@ -107,7 +100,7 @@ export interface FocusReportMetrics {
   interruptionsByState: FocusReportMetricItem<Record<FocusState, number>>;
   outcomeBreakdown: FocusReportMetricItem<Record<PolicyOutcome, number>>;
   estimatedAvoidableShare: FocusReportMetricItem<number>; // percentage 0-1
-  adjustedAvoidableShare: FocusReportMetricItem<number>;  // percentage 0-1 after reviews
+  adjustedAvoidableShare: FocusReportMetricItem<number>; // percentage 0-1 after reviews
   fragmentationScoreMinutes: FocusReportMetricItem<number>; // median available window length
   longestProtectedBlockMinutes: FocusReportMetricItem<number>; // longest stretch without interruptions
   estimatedRecoveryCostMinutes: FocusReportMetricItem<number>;
@@ -119,7 +112,7 @@ export interface FocusReport {
   id: string;
   userId: string;
   periodStart: string; // ISO 8601
-  periodEnd: string;   // ISO 8601
+  periodEnd: string; // ISO 8601
   generatedAt: string; // ISO 8601
   policyVersion: PolicyVersion;
   assumptions: UserSettings;
@@ -149,7 +142,7 @@ export interface EvaluationSummary {
   userId: string;
   policyVersion: PolicyVersion;
   periodStart: string; // ISO 8601
-  periodEnd: string;   // ISO 8601
+  periodEnd: string; // ISO 8601
   totalReviews: number;
   agreeCount: number;
   unsureCount: number;
@@ -167,10 +160,7 @@ export interface EvaluationSummary {
 export type SampleSufficiency = 'INSUFFICIENT_SAMPLE' | 'SUFFICIENT_SAMPLE';
 
 export type CalibrationSignal =
-  | 'INSUFFICIENT_SAMPLE'
-  | 'LOW_DISAGREEMENT'
-  | 'ELEVATED_DISAGREEMENT'
-  | 'HIGH_DISAGREEMENT';
+  'INSUFFICIENT_SAMPLE' | 'LOW_DISAGREEMENT' | 'ELEVATED_DISAGREEMENT' | 'HIGH_DISAGREEMENT';
 
 export interface CalibrationThresholds {
   minCalibrationSamples: number;

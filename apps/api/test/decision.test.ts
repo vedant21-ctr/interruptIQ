@@ -4,7 +4,7 @@ import { FastifyInstance } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env';
 
-import { isDatabaseAvailable } from './test-db';
+import { isDatabaseAvailable, requireTestDatabase } from './test-db';
 
 describe('Decision Pipeline v1 Integration', () => {
   let app: FastifyInstance;
@@ -16,7 +16,7 @@ describe('Decision Pipeline v1 Integration', () => {
     app = buildApp();
     await app.ready();
 
-    if (!(await isDatabaseAvailable(app.prisma))) return;
+    await requireTestDatabase(app.prisma);
 
     // Create a test user
     const user = await app.prisma.user.create({
@@ -93,7 +93,7 @@ describe('Decision Pipeline v1 Integration', () => {
   });
 
   describe('Evaluate Decision Pipeline Outcomes', () => {
-    it.skipIf(!userId)('should evaluate low priority notification as BATCH under high focus', async () => {
+    it('should evaluate low priority notification as BATCH under high focus', async () => {
       // 1. Set Context Focus > 80
       await app.prisma.contextSnapshot.create({
         data: {
@@ -135,10 +135,12 @@ describe('Decision Pipeline v1 Integration', () => {
       expect(body.success).toBe(true);
       expect(body.decision.decision).toBe('BATCH');
       expect(body.decision.signalsUsed).toContain('Focus Rule');
-      expect(body.decision.explanation.narrative).toContain('Notification batched according to rule "Focus Rule"');
+      expect(body.decision.explanation.narrative).toContain(
+        'Notification batched according to rule "Focus Rule"'
+      );
     });
 
-    it.skipIf(!userId)('should evaluate critical notifications as IMMEDIATE regardless of focus level', async () => {
+    it('should evaluate critical notifications as IMMEDIATE regardless of focus level', async () => {
       // 1. Context remains high focus (85)
       // 2. Ingest critical event
       const eventResponse = await app.prisma.event.create({
@@ -166,10 +168,12 @@ describe('Decision Pipeline v1 Integration', () => {
       expect(body.success).toBe(true);
       expect(body.decision.decision).toBe('IMMEDIATE');
       expect(body.decision.signalsUsed).toContain('Critical Rule');
-      expect(body.decision.explanation.narrative).toContain('delivered immediately according to rule "Critical Rule"');
+      expect(body.decision.explanation.narrative).toContain(
+        'delivered immediately according to rule "Critical Rule"'
+      );
     });
 
-    it.skipIf(!userId)('should evaluate social notifications as SILENT when user workingMode is MEETING', async () => {
+    it('should evaluate social notifications as SILENT when user workingMode is MEETING', async () => {
       // 1. Update Context workingMode to MEETING
       await app.prisma.contextSnapshot.create({
         data: {
@@ -211,10 +215,12 @@ describe('Decision Pipeline v1 Integration', () => {
       expect(body.success).toBe(true);
       expect(body.decision.decision).toBe('SILENT');
       expect(body.decision.signalsUsed).toContain('Meeting Rule');
-      expect(body.decision.explanation.narrative).toContain('silenced according to rule "Meeting Rule"');
+      expect(body.decision.explanation.narrative).toContain(
+        'silenced according to rule "Meeting Rule"'
+      );
     });
 
-    it.skipIf(!userId)('should fall back to IMMEDIATE for standard events matching no rules', async () => {
+    it('should fall back to IMMEDIATE for standard events matching no rules', async () => {
       // 1. Ingest standard development event (no active rules match dev/medium priority)
       const eventResponse = await app.prisma.event.create({
         data: {
@@ -241,14 +247,16 @@ describe('Decision Pipeline v1 Integration', () => {
       expect(body.success).toBe(true);
       expect(body.decision.decision).toBe('IMMEDIATE');
       expect(body.decision.signalsUsed.length).toBe(0); // no rules matched
-      expect(body.decision.explanation.narrative).toContain('delivered immediately because no active rules matched');
+      expect(body.decision.explanation.narrative).toContain(
+        'delivered immediately because no active rules matched'
+      );
     });
   });
 
   describe('Decision History & Fetching By ID', () => {
     let checkDecisionId = '';
 
-    it.skipIf(!userId)('should retrieve decision history with pagination', async () => {
+    it('should retrieve decision history with pagination', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/decision/history',
@@ -261,11 +269,11 @@ describe('Decision Pipeline v1 Integration', () => {
       expect(body.success).toBe(true);
       expect(body.total).toBe(4);
       expect(body.items.length).toBe(2);
-      
+
       checkDecisionId = body.items[0].id;
     });
 
-    it.skipIf(!userId)('should retrieve a single decision detail by ID with explanation', async () => {
+    it('should retrieve a single decision detail by ID with explanation', async () => {
       const response = await app.inject({
         method: 'GET',
         url: `/api/v1/decision/${checkDecisionId}`,
@@ -279,7 +287,7 @@ describe('Decision Pipeline v1 Integration', () => {
       expect(body.decision.explanation).toBeDefined();
     });
 
-    it.skipIf(!userId)('should return 404 for invalid decision ID format or missing UUID', async () => {
+    it('should return 404 for invalid decision ID format or missing UUID', async () => {
       const nonexistentUuid = 'd3b07384-d113-4ec5-a55d-e00000000000';
       const response = await app.inject({
         method: 'GET',

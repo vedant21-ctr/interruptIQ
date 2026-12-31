@@ -37,9 +37,9 @@ export class EventService {
     query: EventQueryDto
   ): Promise<{ items: EventResponseDto[]; total: number; page: number; limit: number }> {
     const { items, total } = await this.repository.findManyByUserId(userId, query);
-    
+
     return {
-      items: items.map(item => this.mapToResponseDto(item)),
+      items: items.map((item) => this.mapToResponseDto(item)),
       total,
       page: query.page,
       limit: query.limit,

@@ -19,12 +19,12 @@ describe('Distributed Lock Service', () => {
     mockRedisClient.set.mockResolvedValue('OK');
 
     const lock = await lockService.acquire('test-lock', 10000);
-    
+
     expect(lock).not.toBeNull();
     expect(lock?.key).toBe('test-lock');
     expect(lock?.token).toBeDefined();
     expect(lock?.ttlMs).toBe(10000);
-    
+
     expect(mockRedisClient.set).toHaveBeenCalledWith(
       'test-lock',
       expect.any(String),
@@ -39,7 +39,7 @@ describe('Distributed Lock Service', () => {
     mockRedisClient.set.mockResolvedValue(null);
 
     const lock = await lockService.acquire('test-lock-2', 5000);
-    
+
     expect(lock).toBeNull();
   });
 
@@ -96,16 +96,22 @@ describe('Distributed Lock Service', () => {
   });
 
   test('invalid TTL', async () => {
-    await expect(lockService.acquire('key', 0)).rejects.toThrow('TTL must be a finite positive number');
-    await expect(lockService.acquire('key', -500)).rejects.toThrow('TTL must be a finite positive number');
-    await expect(lockService.acquire('key', Infinity)).rejects.toThrow('TTL must be a finite positive number');
+    await expect(lockService.acquire('key', 0)).rejects.toThrow(
+      'TTL must be a finite positive number'
+    );
+    await expect(lockService.acquire('key', -500)).rejects.toThrow(
+      'TTL must be a finite positive number'
+    );
+    await expect(lockService.acquire('key', Infinity)).rejects.toThrow(
+      'TTL must be a finite positive number'
+    );
   });
 
   test('fails if Redis client is not available', async () => {
     vi.spyOn(cacheService, 'getRedisClient').mockReturnValue(null);
 
     await expect(lockService.acquire('key', 1000)).rejects.toThrow('Redis client unavailable');
-    
+
     const lock = { key: 'key', token: 'token', ttlMs: 1000 };
     await expect(lockService.release(lock)).rejects.toThrow('Redis client unavailable');
   });

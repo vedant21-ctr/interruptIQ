@@ -18,7 +18,7 @@ export interface RateLimitPluginOptions {
 }
 
 export type PolicyGroup =
-  | 'exempt' | 'auth' | 'critic' | 'retrieval' | 'decision' | 'events' | 'global';
+  'exempt' | 'auth' | 'critic' | 'retrieval' | 'decision' | 'events' | 'global';
 
 export interface RoutePolicy {
   group: PolicyGroup;
@@ -400,4 +400,3 @@ export default fp(rateLimitPlugin, {
   name: 'rate-limit-plugin',
   fastify: '4.x',
 });
-

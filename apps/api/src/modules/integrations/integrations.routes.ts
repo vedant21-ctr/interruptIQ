@@ -114,7 +114,10 @@ export async function integrationsRoutes(fastify: FastifyInstance) {
     }
 
     // Process event payload transiently
-    if (payload.event && (payload.event.type === 'message' || payload.event.type === 'app_mention')) {
+    if (
+      payload.event &&
+      (payload.event.type === 'message' || payload.event.type === 'app_mention')
+    ) {
       const msg = payload.event;
       // Extract normalized InterruptionRecord and discard raw text payload
       const normalizedRecord = normalizeSlackMessage(msg, 'system-slack-user', msg.user);

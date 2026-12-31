@@ -10,12 +10,21 @@ export interface RawSlackMessagePayload {
   team?: string;
 }
 
-const URGENCY_KEYWORDS = ['URGENT', 'ASAP', 'BLOCKER', 'CRITICAL', 'EMERGENCY', 'SEV-1', 'SEV1', 'P0'];
+const URGENCY_KEYWORDS = [
+  'URGENT',
+  'ASAP',
+  'BLOCKER',
+  'CRITICAL',
+  'EMERGENCY',
+  'SEV-1',
+  'SEV1',
+  'P0',
+];
 
 /**
  * Ephemeral Normalization Boundary for Slack Payloads.
  * Converts raw Slack API/Event payloads into normalized InterruptionRecord objects.
- * 
+ *
  * CRITICAL PRIVACY GUARANTEE:
  * Message text payload is inspected transiently in memory to compute features
  * (`hasUrgencySignal`, `mentionType`), and then raw message text IS DISCARDED.
@@ -52,10 +61,10 @@ export function normalizeSlackMessage(
     payload.channel_type === 'im'
       ? 'dm'
       : payload.channel_type === 'mpim'
-      ? 'group_dm'
-      : payload.channel_type === 'private'
-      ? 'private'
-      : 'public';
+        ? 'group_dm'
+        : payload.channel_type === 'private'
+          ? 'private'
+          : 'public';
 
   // 4. Determine Sender Tier
   const isVip = vipUserIds.includes(payload.user);

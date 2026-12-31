@@ -402,12 +402,7 @@ describe('Phase 2 — Focus Report Generation Pipeline', () => {
       };
 
       const service = new FocusReportService(mockRepo);
-      const result = await service.submitReview(
-        'user-1',
-        'report-123',
-        'evt-1',
-        'AGREE'
-      );
+      const result = await service.submitReview('user-1', 'report-123', 'evt-1', 'AGREE');
 
       expect(result).toBeDefined();
       expect(storedReviews.length).toBe(1);
@@ -434,9 +429,9 @@ describe('Phase 2 — Focus Report Generation Pipeline', () => {
       };
 
       const service = new FocusReportService(mockRepo);
-      await expect(
-        service.submitReview('user-1', 'report-123', 'evt-1', 'AGREE')
-      ).rejects.toThrow('Event not found or unauthorized');
+      await expect(service.submitReview('user-1', 'report-123', 'evt-1', 'AGREE')).rejects.toThrow(
+        'Event not found or unauthorized'
+      );
     });
 
     it('recalculates adjustedAvoidableShare when user reviews exist', async () => {
@@ -704,16 +699,78 @@ describe('Phase 2 — Focus Report Generation Pipeline', () => {
 
     it('B & C: aggregates mixed AGREE/UNSURE/DISAGREE reviews and calculates exact disagreement rate', async () => {
       const mockReviews = [
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'R1', focusState: 'meeting', outcome: 'DELAY_TO_MEETING_END' },
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'R1', focusState: 'meeting', outcome: 'DELAY_TO_MEETING_END' },
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'R1', focusState: 'meeting', outcome: 'DELAY_TO_MEETING_END' },
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'R1', focusState: 'meeting', outcome: 'DELAY_TO_MEETING_END' },
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'R1', focusState: 'meeting', outcome: 'DELAY_TO_MEETING_END' },
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'R1', focusState: 'meeting', outcome: 'DELAY_TO_MEETING_END' },
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'R1', focusState: 'meeting', outcome: 'DELAY_TO_MEETING_END' },
-        { userId: 'u1', verdict: 'UNSURE', reasonCode: 'R1', focusState: 'meeting', outcome: 'DELAY_TO_MEETING_END' },
-        { userId: 'u1', verdict: 'DISAGREE', harmCategory: 'NEEDED_IMMEDIATE_REPLY', reasonCode: 'R1', focusState: 'meeting', outcome: 'DELAY_TO_MEETING_END' },
-        { userId: 'u1', verdict: 'DISAGREE', harmCategory: 'VIP_SENDER_MISSED', reasonCode: 'R1', focusState: 'meeting', outcome: 'DELAY_TO_MEETING_END' },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'R1',
+          focusState: 'meeting',
+          outcome: 'DELAY_TO_MEETING_END',
+        },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'R1',
+          focusState: 'meeting',
+          outcome: 'DELAY_TO_MEETING_END',
+        },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'R1',
+          focusState: 'meeting',
+          outcome: 'DELAY_TO_MEETING_END',
+        },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'R1',
+          focusState: 'meeting',
+          outcome: 'DELAY_TO_MEETING_END',
+        },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'R1',
+          focusState: 'meeting',
+          outcome: 'DELAY_TO_MEETING_END',
+        },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'R1',
+          focusState: 'meeting',
+          outcome: 'DELAY_TO_MEETING_END',
+        },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'R1',
+          focusState: 'meeting',
+          outcome: 'DELAY_TO_MEETING_END',
+        },
+        {
+          userId: 'u1',
+          verdict: 'UNSURE',
+          reasonCode: 'R1',
+          focusState: 'meeting',
+          outcome: 'DELAY_TO_MEETING_END',
+        },
+        {
+          userId: 'u1',
+          verdict: 'DISAGREE',
+          harmCategory: 'NEEDED_IMMEDIATE_REPLY',
+          reasonCode: 'R1',
+          focusState: 'meeting',
+          outcome: 'DELAY_TO_MEETING_END',
+        },
+        {
+          userId: 'u1',
+          verdict: 'DISAGREE',
+          harmCategory: 'VIP_SENDER_MISSED',
+          reasonCode: 'R1',
+          focusState: 'meeting',
+          outcome: 'DELAY_TO_MEETING_END',
+        },
       ];
 
       const mockRepo: any = {
@@ -774,7 +831,9 @@ describe('Phase 2 — Focus Report Generation Pipeline', () => {
       const summary = await service.getEvaluationSummary('u1');
 
       expect(summary.disagreementByReasonCode.length).toBe(2);
-      const fbItem = summary.disagreementByReasonCode.find((i) => i.reasonCode === 'FOCUS_BLOCK_DELAY_BOUNDARY');
+      const fbItem = summary.disagreementByReasonCode.find(
+        (i) => i.reasonCode === 'FOCUS_BLOCK_DELAY_BOUNDARY'
+      );
       expect(fbItem).toBeDefined();
       expect(fbItem?.totalReviews).toBe(2);
       expect(fbItem?.disagreeCount).toBe(2);
@@ -784,7 +843,9 @@ describe('Phase 2 — Focus Report Generation Pipeline', () => {
       expect(fbState?.totalReviews).toBe(2);
       expect(fbState?.disagreementRate).toBe(1);
 
-      const outcomeBoundary = summary.disagreementByOutcome.find((i) => i.outcome === 'DELAY_TO_BOUNDARY');
+      const outcomeBoundary = summary.disagreementByOutcome.find(
+        (i) => i.outcome === 'DELAY_TO_BOUNDARY'
+      );
       expect(outcomeBoundary?.totalReviews).toBe(2);
 
       expect(summary.disagreementByHarmCategory).toEqual([
@@ -910,13 +971,57 @@ describe('Phase 2 — Focus Report Generation Pipeline', () => {
 
     it('B, C, D, E, F, G, H, I: evaluates sample sufficiency, calibration bands, and dimension aggregations', async () => {
       const mockReviews = [
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY', focusState: 'focus_block', outcome: 'DELAY_TO_BOUNDARY' },
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY', focusState: 'focus_block', outcome: 'DELAY_TO_BOUNDARY' },
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY', focusState: 'focus_block', outcome: 'DELAY_TO_BOUNDARY' },
-        { userId: 'u1', verdict: 'DISAGREE', harmCategory: 'NEEDED_IMMEDIATE_REPLY', reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY', focusState: 'focus_block', outcome: 'DELAY_TO_BOUNDARY' },
-        { userId: 'u1', verdict: 'DISAGREE', harmCategory: 'NEEDED_IMMEDIATE_REPLY', reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY', focusState: 'focus_block', outcome: 'DELAY_TO_BOUNDARY' },
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'NEVER_SUPPRESS_VIP', focusState: 'available', outcome: 'DELIVER' },
-        { userId: 'u1', verdict: 'AGREE', reasonCode: 'NEVER_SUPPRESS_VIP', focusState: 'available', outcome: 'DELIVER' },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY',
+          focusState: 'focus_block',
+          outcome: 'DELAY_TO_BOUNDARY',
+        },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY',
+          focusState: 'focus_block',
+          outcome: 'DELAY_TO_BOUNDARY',
+        },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY',
+          focusState: 'focus_block',
+          outcome: 'DELAY_TO_BOUNDARY',
+        },
+        {
+          userId: 'u1',
+          verdict: 'DISAGREE',
+          harmCategory: 'NEEDED_IMMEDIATE_REPLY',
+          reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY',
+          focusState: 'focus_block',
+          outcome: 'DELAY_TO_BOUNDARY',
+        },
+        {
+          userId: 'u1',
+          verdict: 'DISAGREE',
+          harmCategory: 'NEEDED_IMMEDIATE_REPLY',
+          reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY',
+          focusState: 'focus_block',
+          outcome: 'DELAY_TO_BOUNDARY',
+        },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'NEVER_SUPPRESS_VIP',
+          focusState: 'available',
+          outcome: 'DELIVER',
+        },
+        {
+          userId: 'u1',
+          verdict: 'AGREE',
+          reasonCode: 'NEVER_SUPPRESS_VIP',
+          focusState: 'available',
+          outcome: 'DELIVER',
+        },
       ];
 
       const mockRepo: any = {
@@ -928,7 +1033,9 @@ describe('Phase 2 — Focus Report Generation Pipeline', () => {
 
       expect(analysis.totalReviews).toBe(7);
 
-      const fbItem = analysis.byReasonCode.find((r) => r.reasonCode === 'FOCUS_BLOCK_DELAY_BOUNDARY');
+      const fbItem = analysis.byReasonCode.find(
+        (r) => r.reasonCode === 'FOCUS_BLOCK_DELAY_BOUNDARY'
+      );
       expect(fbItem).toBeDefined();
       expect(fbItem?.totalReviews).toBe(5);
       expect(fbItem?.disagreeCount).toBe(2);
@@ -960,12 +1067,27 @@ describe('Phase 2 — Focus Report Generation Pipeline', () => {
 
     it('J & K: respects date-range parameters and policy-version filter', async () => {
       const mockReviews = [
-        { userId: 'u1', policyVersion: 'shadow-v0.1', verdict: 'AGREE', createdAt: new Date('2026-09-10T10:00:00Z') },
-        { userId: 'u1', policyVersion: 'shadow-v0.1', verdict: 'DISAGREE', createdAt: new Date('2026-09-20T10:00:00Z') },
+        {
+          userId: 'u1',
+          policyVersion: 'shadow-v0.1',
+          verdict: 'AGREE',
+          createdAt: new Date('2026-09-10T10:00:00Z'),
+        },
+        {
+          userId: 'u1',
+          policyVersion: 'shadow-v0.1',
+          verdict: 'DISAGREE',
+          createdAt: new Date('2026-09-20T10:00:00Z'),
+        },
       ];
 
       const mockRepo: any = {
-        findReviewsForPeriod: async (userId: string, startAt?: Date, endAt?: Date, policyVersion?: string) => {
+        findReviewsForPeriod: async (
+          userId: string,
+          startAt?: Date,
+          endAt?: Date,
+          policyVersion?: string
+        ) => {
           return mockReviews.filter((r) => {
             if (policyVersion && r.policyVersion !== policyVersion) return false;
             if (startAt && r.createdAt < startAt) return false;
@@ -1039,8 +1161,18 @@ describe('Phase 2 — Focus Report Generation Pipeline', () => {
 
     it('Q: ensures insufficient sample does NOT produce a calibration signal suggesting policy change', async () => {
       const mockReviews = [
-        { userId: 'u1', verdict: 'DISAGREE', harmCategory: 'VIP_SENDER_MISSED', reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY' },
-        { userId: 'u1', verdict: 'DISAGREE', harmCategory: 'VIP_SENDER_MISSED', reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY' },
+        {
+          userId: 'u1',
+          verdict: 'DISAGREE',
+          harmCategory: 'VIP_SENDER_MISSED',
+          reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY',
+        },
+        {
+          userId: 'u1',
+          verdict: 'DISAGREE',
+          harmCategory: 'VIP_SENDER_MISSED',
+          reasonCode: 'FOCUS_BLOCK_DELAY_BOUNDARY',
+        },
       ];
       const mockRepo: any = { findReviewsForPeriod: async () => mockReviews };
 

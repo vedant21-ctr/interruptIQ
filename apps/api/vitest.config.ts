@@ -1,12 +1,23 @@
 import { defineConfig } from 'vitest/config';
 import path from 'path';
 
-process.env.DATABASE_URL =
-  process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/interruptiq?schema=public';
+const testDatabaseUrl =
+  process.env.TEST_DATABASE_URL ||
+  (process.env.CI && process.env.DATABASE_URL) ||
+  'postgresql://postgres:postgres@localhost:5432/interrupt_iq_test?schema=public';
+
+process.env.DATABASE_URL = testDatabaseUrl;
+process.env.NODE_ENV = 'test';
 
 export default defineConfig({
   test: {
     environment: 'node',
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json-summary', 'lcov'],
+      include: ['src/**/*.ts'],
+      exclude: ['src/index.ts', 'src/**/*.d.ts'],
+    },
   },
   resolve: {
     alias: {

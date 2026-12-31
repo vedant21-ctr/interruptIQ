@@ -2,21 +2,21 @@
 
 > **Document Status:** Maintainer Implementation Blueprint  
 > **Primary Product Focus:** Read-Only Shadow Mode & Focus Report v0  
-> **Target Audience:** Core Maintainers & Design Partners  
+> **Target Audience:** Core Maintainers & Design Partners
 
 ---
 
 ## 1. Current Repository Mapping
 
-| Focus Report Concept | Existing Repository Component | Strategy / Action |
-| :--- | :--- | :--- |
-| **User & Authentication** | `User`, `Account`, `Session` (`apps/api/prisma/schema.prisma`) | **Reuse.** Existing JWT authentication and user management handles user accounts. |
-| **Connected Accounts** | `Account` model in Prisma | **Extend.** Add integration metadata fields (`providerId: "slack" | "google"`) and OAuth token storage. |
-| **Focus State Inference** | `ContextSnapshot` model | **Extend / Adapt.** Create pure domain function in `packages/shared` (`inferFocusState`) mapping calendar & activity fixtures to `FocusState`. |
-| **Interruption Record** | `Event` model | **Map.** `Event` model cleanly holds normalized interruption events. Derive metadata features (`mentionType`, `hasUrgencySignal`) at ingest. |
-| **Shadow Policy Decision** | `Decision` & `DecisionExplanation` | **Map.** Counterfactual decision outcomes (`DELIVER`, `DELAY_TO_MEETING_END`, `DELAY_TO_BOUNDARY`, `BATCH`) map to `Decision` with `policyVersion: "shadow-v0.1"`. |
-| **Decision Review Queue** | `Feedback` model | **Map.** User review answers (`"hurt"` | `"fine"` | `"unsure"`) map to `Feedback` model (`userAction: "OVERRIDDEN" | "ACCEPTED"`). |
-| **Report Metrics Engine** | `AnalyticsRollup` model / `apps/api/src/modules/analytics` | **New pure module.** Create `FocusReportCalculator` in `packages/shared` to calculate report metrics. |
+| Focus Report Concept       | Existing Repository Component                                  | Strategy / Action                                                                                                                                                  |
+| :------------------------- | :------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **User & Authentication**  | `User`, `Account`, `Session` (`apps/api/prisma/schema.prisma`) | **Reuse.** Existing JWT authentication and user management handles user accounts.                                                                                  |
+| **Connected Accounts**     | `Account` model in Prisma                                      | **Extend.** Add integration metadata fields (`providerId: "slack"                                                                                                  | "google"`) and OAuth token storage. |
+| **Focus State Inference**  | `ContextSnapshot` model                                        | **Extend / Adapt.** Create pure domain function in `packages/shared` (`inferFocusState`) mapping calendar & activity fixtures to `FocusState`.                     |
+| **Interruption Record**    | `Event` model                                                  | **Map.** `Event` model cleanly holds normalized interruption events. Derive metadata features (`mentionType`, `hasUrgencySignal`) at ingest.                       |
+| **Shadow Policy Decision** | `Decision` & `DecisionExplanation`                             | **Map.** Counterfactual decision outcomes (`DELIVER`, `DELAY_TO_MEETING_END`, `DELAY_TO_BOUNDARY`, `BATCH`) map to `Decision` with `policyVersion: "shadow-v0.1"`. |
+| **Decision Review Queue**  | `Feedback` model                                               | **Map.** User review answers (`"hurt"`                                                                                                                             | `"fine"`                            | `"unsure"`) map to `Feedback` model (`userAction: "OVERRIDDEN" | "ACCEPTED"`). |
+| **Report Metrics Engine**  | `AnalyticsRollup` model / `apps/api/src/modules/analytics`     | **New pure module.** Create `FocusReportCalculator` in `packages/shared` to calculate report metrics.                                                              |
 
 ---
 
@@ -136,7 +136,10 @@ export function evaluateShadowPolicy(
   }
 
   // 4. Direct mention / DM with urgency signal
-  if ((interruption.mentionType === 'direct' || interruption.channelType === 'dm') && interruption.hasUrgencySignal) {
+  if (
+    (interruption.mentionType === 'direct' || interruption.channelType === 'dm') &&
+    interruption.hasUrgencySignal
+  ) {
     return {
       outcome: 'DELIVER',
       reasonCode: 'DIRECT_MENTION_URGENT',
@@ -156,8 +159,10 @@ export function evaluateShadowPolicy(
   }
 
   // 6. Focus block or quiet window with @channel/@here
-  if ((focusState === 'focus_block' || focusState === 'quiet_window') && 
-      (interruption.mentionType === 'channel' || interruption.mentionType === 'here')) {
+  if (
+    (focusState === 'focus_block' || focusState === 'quiet_window') &&
+    (interruption.mentionType === 'channel' || interruption.mentionType === 'here')
+  ) {
     return {
       outcome: 'BATCH',
       reasonCode: 'FOCUS_BLOCK_BATCH_CHANNEL',
@@ -169,7 +174,8 @@ export function evaluateShadowPolicy(
   // 7. Otherwise in focus block or quiet window
   return {
     outcome: 'DELAY_TO_BOUNDARY',
-    reasonCode: focusState === 'focus_block' ? 'FOCUS_BLOCK_DELAY_BOUNDARY' : 'QUIET_WINDOW_DELAY_BOUNDARY',
+    reasonCode:
+      focusState === 'focus_block' ? 'FOCUS_BLOCK_DELAY_BOUNDARY' : 'QUIET_WINDOW_DELAY_BOUNDARY',
     policyVersion: 'shadow-v0.1',
     wouldDeliverAt: interruption.nextFocusBoundaryAt || interruption.receivedAt,
   };
@@ -181,6 +187,7 @@ export function evaluateShadowPolicy(
 ## 7. Focus-State Inference Architecture
 
 `inferFocusState` is a pure function operating on normalized calendar blocks and activity timestamps:
+
 - Input: `CalendarBlock[]`, `lastActivityTimestamp`, `now`, `UserSettings`.
 - Output: `FocusState`.
 - Guaranteed priority order: `ooo` $\rightarrow$ `meeting` $\rightarrow$ `focus_block` $\rightarrow$ `quiet_window` $\rightarrow$ `available`.
@@ -203,18 +210,18 @@ The Replay Simulator uses the exact same `evaluateShadowPolicy` and `calculateFo
 
 ## 9. Metrics Definitions & Classification
 
-| Metric | Type | Formula / Source |
-| :--- | :--- | :--- |
-| **Total Interruptions** | **MEASURED** | Count of inbound Slack notifications |
-| **State Distribution** | **MEASURED** | Count of arrivals during each `FocusState` |
-| **Policy Outcome Breakdown** | **DERIVED** | Count of `would-deliver`, `would-delay`, `would-batch` |
-| **Estimated Avoidable Share** | **DERIVED** | `(would-delay + would-batch) / total` |
-| **Adjusted Avoidable Share** | **DERIVED** | Excludes items marked `"hurt"` in review queue |
-| **Fragmentation Score** | **DERIVED** | Median length (minutes) of uninterrupted available gaps |
-| **Longest Protected Block** | **DERIVED** | Max continuous stretch without delivered interruption |
-| **Estimated Recovery Exposure**| **ESTIMATED** | `interruptionsInFocus * recoveryMinutesAssumption` |
-| **Critical-Delay Rate** | **DERIVED** | `(reviewed "hurt") / (reviewed total)` |
-| **Team @channel Cost** | **ESTIMATED** | `sum(recipients * perInterruptionCost)` |
+| Metric                          | Type          | Formula / Source                                        |
+| :------------------------------ | :------------ | :------------------------------------------------------ |
+| **Total Interruptions**         | **MEASURED**  | Count of inbound Slack notifications                    |
+| **State Distribution**          | **MEASURED**  | Count of arrivals during each `FocusState`              |
+| **Policy Outcome Breakdown**    | **DERIVED**   | Count of `would-deliver`, `would-delay`, `would-batch`  |
+| **Estimated Avoidable Share**   | **DERIVED**   | `(would-delay + would-batch) / total`                   |
+| **Adjusted Avoidable Share**    | **DERIVED**   | Excludes items marked `"hurt"` in review queue          |
+| **Fragmentation Score**         | **DERIVED**   | Median length (minutes) of uninterrupted available gaps |
+| **Longest Protected Block**     | **DERIVED**   | Max continuous stretch without delivered interruption   |
+| **Estimated Recovery Exposure** | **ESTIMATED** | `interruptionsInFocus * recoveryMinutesAssumption`      |
+| **Critical-Delay Rate**         | **DERIVED**   | `(reviewed "hurt") / (reviewed total)`                  |
+| **Team @channel Cost**          | **ESTIMATED** | `sum(recipients * perInterruptionCost)`                 |
 
 ---
 
@@ -249,6 +256,7 @@ All decisions tag `policyVersion: "shadow-v0.1"`. Replaying historical fixtures 
 ## 14. Completed Milestones
 
 ### Phase-0 Completed (Focus Report Core)
+
 - Pure domain types & policy versioning in `packages/shared/src/focus-report/types.ts`.
 - Pure shadow policy engine in `packages/shared/src/focus-report/policy.ts`.
 - Focus state inference engine in `packages/shared/src/focus-report/focus-state.ts`.
@@ -257,6 +265,7 @@ All decisions tag `policyVersion: "shadow-v0.1"`. Replaying historical fixtures 
 - Comprehensive Vitest unit test suite in `packages/shared/test/focus-report.test.ts`.
 
 ### Phase-1 Completed (Integration Foundation & Persistence)
+
 - Slack & Google Calendar OAuth flow handlers and adapters in `apps/api/src/modules/integrations/`.
 - Privacy-preserving normalization boundaries erasing raw text and calendar summaries in memory.
 - `IntegrationConnection` and `CalendarBlock` database models & migration `20260924000000_add_integration_connection_and_calendar_block`.
@@ -264,6 +273,7 @@ All decisions tag `policyVersion: "shadow-v0.1"`. Replaying historical fixtures 
 - Automatic OAuth token refresh before integration sync operations.
 
 ### Phase-3 Completed (Internal Dogfooding UI & Sampled Review Queue)
+
 - Prisma `FocusReportReview` model and migration (`20260924000001_add_focus_report_review`).
 - Lightweight internal dogfooding UI page at `apps/web/src/pages/FocusReportPage.tsx` integrated into `App.tsx` and `Header.tsx`.
 - Displays report period, high-level metrics, focus state breakdown, shadow outcome breakdown, and sampled review queue.
@@ -273,15 +283,18 @@ All decisions tag `policyVersion: "shadow-v0.1"`. Replaying historical fixtures 
 - Vitest unit/integration test coverage for review submission, invalid labels, cross-user authorization, and metric updates in `apps/api/test/focus-report.test.ts`.
 
 ### Phase-4 Step 1 Completed (Evaluation Feature Snapshots)
+
 - Server-derived feature snapshots captured on `FocusReportReview` (`reasonCode`, `focusState`, `outcome`, `channelType`, `mentionType`, `hasUrgencySignal`, `harmCategory`).
 - Structured harm categories: `FALSE_POSITIVE_URGENCY`, `VIP_SENDER_MISSED`, `NEEDED_IMMEDIATE_REPLY`, `OTHER`.
 
 ### Phase-4 Step 2 Completed (Evaluation Telemetry Summary API)
+
 - Pure aggregation DTOs and `GET /api/v1/focus-report/evaluation-summary` endpoint.
 - Aggregates overall totals, disagreement rates, and dimension breakdowns by `reasonCode`, `focusState`, `outcome`, `harmCategory`, `channelType`, `mentionType`, and `urgencySignal`.
 - Protected by JWT authentication and user scoping with privacy preservation.
 
 ### Phase-4 Step 3 Completed (Calibration & Policy Analysis Report)
+
 - Pure calibration analysis engine in `packages/shared/src/focus-report/calibration.ts`.
 - Evaluates disagreement evidence per `reasonCode`, `focusState`, `outcome`, and `harmCategory`.
 - Centralized deterministic thresholds:

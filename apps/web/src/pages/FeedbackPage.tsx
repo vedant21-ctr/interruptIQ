@@ -12,7 +12,7 @@ export function FeedbackPage({
   decisions,
   feedbackComment,
   setFeedbackComment,
-  handleFeedback
+  handleFeedback,
 }: FeedbackPageProps) {
   return (
     <div className="bg-zinc-900/40 border border-zinc-800 rounded-3xl p-6">
@@ -22,7 +22,9 @@ export function FeedbackPage({
       </h3>
 
       <div className="mb-6">
-        <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-2">Leave Operator Comment (applied to next override action)</label>
+        <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-2">
+          Leave Operator Comment (applied to next override action)
+        </label>
         <input
           type="text"
           value={feedbackComment}
@@ -33,17 +35,30 @@ export function FeedbackPage({
       </div>
 
       {decisions.length === 0 ? (
-        <p className="text-xs text-zinc-650 text-center py-12">No decisions logs in history databases to apply feedback overrides to.</p>
+        <p className="text-xs text-zinc-650 text-center py-12">
+          No decisions logs in history databases to apply feedback overrides to.
+        </p>
       ) : (
         <div className="space-y-3">
           {decisions.slice(0, 5).map((d) => (
-            <div key={d.id} className="p-4 bg-zinc-900/80 border border-zinc-850 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div
+              key={d.id}
+              className="p-4 bg-zinc-900/80 border border-zinc-850 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4"
+            >
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[10px] text-zinc-500">{d.id.substring(0, 8)}...</span>
-                  <span className={`px-1.5 py-0.5 rounded font-black text-[9px] uppercase ${
-                    d.decision === 'IMMEDIATE' ? 'bg-red-500/10 text-red-400' : 'bg-zinc-800 text-zinc-450'
-                  }`}>{d.decision}</span>
+                  <span className="font-mono text-[10px] text-zinc-500">
+                    {d.id.substring(0, 8)}...
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-black text-[9px] uppercase ${
+                      d.decision === 'IMMEDIATE'
+                        ? 'bg-red-500/10 text-red-400'
+                        : 'bg-zinc-800 text-zinc-450'
+                    }`}
+                  >
+                    {d.decision}
+                  </span>
                 </div>
                 <p className="text-xs text-zinc-300 mt-1.5 font-medium">Reason: {d.reason}</p>
               </div>

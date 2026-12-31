@@ -69,9 +69,8 @@ export class FocusReportService {
       id: b.providerEventId || b.id,
       start: b.startAt.toISOString(),
       end: b.endAt.toISOString(),
-      kind: (['ooo', 'meeting', 'focus_block', 'other'].includes(b.kind)
-        ? b.kind
-        : 'other') as 'ooo' | 'meeting' | 'focus_block' | 'other',
+      kind: (['ooo', 'meeting', 'focus_block', 'other'].includes(b.kind) ? b.kind : 'other') as
+        'ooo' | 'meeting' | 'focus_block' | 'other',
       isBusy: b.isBusy,
       attendeeCount: b.attendeeCount,
     }));
@@ -83,8 +82,7 @@ export class FocusReportService {
       const channelType = metadata.channelType || 'public';
       const mentionType = metadata.mentionType || 'none';
       const slackPermalink =
-        metadata.slackPermalink ||
-        `https://slack.com/archives/C00000000/p${e.timestamp.getTime()}`;
+        metadata.slackPermalink || `https://slack.com/archives/C00000000/p${e.timestamp.getTime()}`;
       const hasUrgencySignal =
         metadata.hasUrgencySignal ??
         (e.category === 'urgent' || e.priority === 'urgent' || e.priority === 'high');
@@ -212,7 +210,9 @@ export class FocusReportService {
     const channelType = ['dm', 'group_dm', 'private', 'public'].includes(metadata.channelType)
       ? metadata.channelType
       : 'public';
-    const mentionType = ['direct', 'channel', 'here', 'thread_reply', 'none'].includes(metadata.mentionType)
+    const mentionType = ['direct', 'channel', 'here', 'thread_reply', 'none'].includes(
+      metadata.mentionType
+    )
       ? metadata.mentionType
       : 'none';
     const hasUrgencySignal =
@@ -232,7 +232,9 @@ export class FocusReportService {
       senderId: event.sender || 'unknown_sender',
       senderTier: metadata.senderTier || 'other',
       hasUrgencySignal,
-      slackPermalink: metadata.slackPermalink || `https://slack.com/archives/C00000000/p${timestampDate.getTime()}`,
+      slackPermalink:
+        metadata.slackPermalink ||
+        `https://slack.com/archives/C00000000/p${timestampDate.getTime()}`,
       isIncidentChannel: metadata.isIncidentChannel ?? false,
     };
 
@@ -297,7 +299,12 @@ export class FocusReportService {
     }
 
     const dbReviews =
-      (await this.repository.findReviewsForPeriod?.(userId, startAtDate, endAtDate, 'shadow-v0.1')) ||
+      (await this.repository.findReviewsForPeriod?.(
+        userId,
+        startAtDate,
+        endAtDate,
+        'shadow-v0.1'
+      )) ||
       (await this.repository.findUserReviews?.(userId, 'shadow-v0.1')) ||
       [];
 
@@ -311,13 +318,31 @@ export class FocusReportService {
     let unsureCount = 0;
     let disagreeCount = 0;
 
-    const reasonCodeMap = new Map<string, { total: number; agree: number; unsure: number; disagree: number }>();
-    const focusStateMap = new Map<string, { total: number; agree: number; unsure: number; disagree: number }>();
-    const outcomeMap = new Map<string, { total: number; agree: number; unsure: number; disagree: number }>();
+    const reasonCodeMap = new Map<
+      string,
+      { total: number; agree: number; unsure: number; disagree: number }
+    >();
+    const focusStateMap = new Map<
+      string,
+      { total: number; agree: number; unsure: number; disagree: number }
+    >();
+    const outcomeMap = new Map<
+      string,
+      { total: number; agree: number; unsure: number; disagree: number }
+    >();
     const harmCategoryMap = new Map<string, number>();
-    const channelTypeMap = new Map<string, { total: number; agree: number; unsure: number; disagree: number }>();
-    const mentionTypeMap = new Map<string, { total: number; agree: number; unsure: number; disagree: number }>();
-    const urgencySignalMap = new Map<boolean, { total: number; agree: number; unsure: number; disagree: number }>();
+    const channelTypeMap = new Map<
+      string,
+      { total: number; agree: number; unsure: number; disagree: number }
+    >();
+    const mentionTypeMap = new Map<
+      string,
+      { total: number; agree: number; unsure: number; disagree: number }
+    >();
+    const urgencySignalMap = new Map<
+      boolean,
+      { total: number; agree: number; unsure: number; disagree: number }
+    >();
 
     for (const r of reviews) {
       const isAgree = r.verdict === 'AGREE' || r.verdict === 'fine';
@@ -472,7 +497,12 @@ export class FocusReportService {
     const policyVersion = (options?.policyVersion || 'shadow-v0.1') as any;
 
     const dbReviews =
-      (await this.repository.findReviewsForPeriod?.(userId, startAtDate, endAtDate, policyVersion)) ||
+      (await this.repository.findReviewsForPeriod?.(
+        userId,
+        startAtDate,
+        endAtDate,
+        policyVersion
+      )) ||
       (await this.repository.findUserReviews?.(userId, policyVersion)) ||
       [];
 

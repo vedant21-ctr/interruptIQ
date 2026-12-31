@@ -1,5 +1,9 @@
 import { FeedbackRepository } from './feedback.repository';
-import { CreateFeedbackDto, FeedbackResponseDto, FeedbackAnalyticsResponseDto } from './feedback.dto';
+import {
+  CreateFeedbackDto,
+  FeedbackResponseDto,
+  FeedbackAnalyticsResponseDto,
+} from './feedback.dto';
 import { NotFoundError } from '../../errors/app-error';
 import { cacheService } from '../../services/cache.service';
 
@@ -69,9 +73,9 @@ export class FeedbackService {
       return emptyAnalytics;
     }
 
-    const overrides = feedbacks.filter(f => f.userAction === 'OVERRIDDEN').length;
-    const acceptances = feedbacks.filter(f => f.userAction === 'ACCEPTED').length;
-    const dismissals = feedbacks.filter(f => f.userAction === 'DISMISSED').length;
+    const overrides = feedbacks.filter((f) => f.userAction === 'OVERRIDDEN').length;
+    const acceptances = feedbacks.filter((f) => f.userAction === 'ACCEPTED').length;
+    const dismissals = feedbacks.filter((f) => f.userAction === 'DISMISSED').length;
 
     const result = {
       overrideRate: overrides / total,

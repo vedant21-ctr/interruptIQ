@@ -11,9 +11,10 @@
 InterruptIQ Focus Report v0 uses Google Calendar to infer user **Focus States** (`ooo`, `meeting`, `focus_block`, `quiet_window`, `available`).
 
 ### Critical Privacy Principle
+
 > **"InterruptIQ does not store meeting titles, descriptions, or attendee email addresses."**
-> 
-> *Technical distinction:* Google Calendar events contain event titles (e.g. "Q3 Board Meeting"), descriptions, and attendee lists. InterruptIQ extracts only meeting timing, attendee count, busy/free status, and event type classification (`meeting`, `focus_block`, `ooo`), discarding all raw textual titles and personal attendee identities.
+>
+> _Technical distinction:_ Google Calendar events contain event titles (e.g. "Q3 Board Meeting"), descriptions, and attendee lists. InterruptIQ extracts only meeting timing, attendee count, busy/free status, and event type classification (`meeting`, `focus_block`, `ooo`), discarding all raw textual titles and personal attendee identities.
 
 ---
 
@@ -23,21 +24,23 @@ Google Calendar API provides multiple OAuth scopes with varying levels of privac
 
 ### Scope Comparison Table
 
-| OAuth Scope | Access Level | Fields Available | Privacy Risk | Recommendation |
-| :--- | :--- | :--- | :--- | :--- |
-| `https://www.googleapis.com/auth/calendar.events.readonly` | Read-only event details | Start, end, summary, description, attendees, status, transparency | Moderate | **PRIMARY FOR V0** |
-| `https://www.googleapis.com/auth/calendar.readonly` | Read-only calendar metadata + events | Calendar settings, event details | Moderate-High | Secondary fallback |
-| `https://www.googleapis.com/auth/calendar.freebusy` | Free/Busy status only | Start time, end time, busy/free status | Extremely Low | Narrow alternative |
+| OAuth Scope                                                | Access Level                         | Fields Available                                                  | Privacy Risk  | Recommendation     |
+| :--------------------------------------------------------- | :----------------------------------- | :---------------------------------------------------------------- | :------------ | :----------------- |
+| `https://www.googleapis.com/auth/calendar.events.readonly` | Read-only event details              | Start, end, summary, description, attendees, status, transparency | Moderate      | **PRIMARY FOR V0** |
+| `https://www.googleapis.com/auth/calendar.readonly`        | Read-only calendar metadata + events | Calendar settings, event details                                  | Moderate-High | Secondary fallback |
+| `https://www.googleapis.com/auth/calendar.freebusy`        | Free/Busy status only                | Start time, end time, busy/free status                            | Extremely Low | Narrow alternative |
 
 ---
 
 ## 3. Why `calendar.freebusy` vs. `calendar.events.readonly`?
 
 ### 3.1 The `calendar.freebusy` Tradeoff
+
 - **Advantage:** Maximum user privacy trust. The API returns only time blocks marked `busy` or `free`.
 - **Disadvantage:** Cannot distinguish between a 1-on-1 meeting, a 15-person department call, an Out-Of-Office (OOO) block, or a Focus Block event created by Google Calendar's native "Focus time" feature.
 
 ### 3.2 The Chosen Strategy for v0: `calendar.events.readonly` with Transient Classification
+
 To accurately infer `focus_block` vs `meeting` vs `ooo`, InterruptIQ uses `calendar.events.readonly`, processes events transiently, and derives normalized kinds:
 
 ```

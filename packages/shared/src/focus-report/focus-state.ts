@@ -2,7 +2,7 @@ import { DerivedCalendarBlock, FocusState, UserSettings } from './types';
 
 /**
  * Pure function to infer the user's focus state at a specific timestamp.
- * 
+ *
  * Priority Matching Rules (First match wins):
  * 1. ooo: Calendar block marked "ooo" OR timestamp outside working hours.
  * 2. meeting: Calendar block marked "meeting" (2+ attendees) active at timestamp.
@@ -20,9 +20,7 @@ export function inferFocusState(
 
   // 1. Check Out of Office (OOO) or outside working hours
   const isOutsideHours = checkOutsideWorkingHours(timestampIso, config.workingHours);
-  const activeOoo = calendarBlocks.find(
-    (b) => b.kind === 'ooo' && isWithinBlock(targetTime, b)
-  );
+  const activeOoo = calendarBlocks.find((b) => b.kind === 'ooo' && isWithinBlock(targetTime, b));
   if (isOutsideHours || activeOoo) {
     return 'ooo';
   }

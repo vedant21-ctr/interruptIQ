@@ -77,8 +77,7 @@ export function evaluateShadowPolicy(
   }
 
   // Rule 5: Direct mention or DM with urgency signal
-  const isDirectTarget =
-    interruption.channelType === 'dm' || interruption.mentionType === 'direct';
+  const isDirectTarget = interruption.channelType === 'dm' || interruption.mentionType === 'direct';
 
   if (isDirectTarget && interruption.hasUrgencySignal) {
     return {
@@ -107,8 +106,7 @@ export function evaluateShadowPolicy(
   }
 
   // Rule 7: Focus Block / Quiet Window with @channel or @here -> Batch
-  const isBroadcast =
-    interruption.mentionType === 'channel' || interruption.mentionType === 'here';
+  const isBroadcast = interruption.mentionType === 'channel' || interruption.mentionType === 'here';
 
   if ((focusState === 'focus_block' || focusState === 'quiet_window') && isBroadcast) {
     const batchWindow = boundaryInfo.nextBatchWindowAt || addMinutesIso(evaluatedAt, 120);
@@ -126,9 +124,7 @@ export function evaluateShadowPolicy(
   // Rule 8: Focus Block or Quiet Window -> Delay to Next Focus Boundary
   const focusBoundary = boundaryInfo.nextFocusBoundaryAt || addMinutesIso(evaluatedAt, 30);
   const reasonCode =
-    focusState === 'focus_block'
-      ? 'FOCUS_BLOCK_DELAY_BOUNDARY'
-      : 'QUIET_WINDOW_DELAY_BOUNDARY';
+    focusState === 'focus_block' ? 'FOCUS_BLOCK_DELAY_BOUNDARY' : 'QUIET_WINDOW_DELAY_BOUNDARY';
 
   return {
     interruptionId: interruption.id,

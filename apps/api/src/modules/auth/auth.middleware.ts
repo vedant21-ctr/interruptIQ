@@ -27,7 +27,7 @@ export async function authenticate(request: FastifyRequest, reply: FastifyReply)
   const token = authHeader.substring(7);
   try {
     const decoded = jwt.verify(token, env.JWT_SECRET) as JwtPayload;
-    
+
     // Fetch user from DB to make sure they still exist
     const user = await request.server.prisma.user.findUnique({
       where: { id: decoded.userId },

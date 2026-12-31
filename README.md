@@ -6,18 +6,19 @@ InterruptIQ is an intelligent attention gateway for engineering teams. Rather th
 
 ## 🚀 Key Features
 
-* **Focus Report (Shadow Mode v0):** Read-only evaluation mode analyzing Slack and Google Calendar metadata over a 2-week period without blocking, delaying, or modifying live messages.
-* **Pure Shadow Policy Engine:** Deterministic counterfactual policy evaluating whether incoming events should be delivered immediately, delayed to meeting boundaries, or batched.
-* **Sampled Review & Label Queue:** Solves ground-truth collection by enabling engineers to review sampled counterfactual delays and provide feedback.
-* **Deterministic Rules & Focus Inference:** Infers user focus states (`ooo`, `meeting`, `focus_block`, `quiet_window`, `available`) based on calendar boundaries and activity patterns.
-* **LLM Critic Review (Offline):** Asynchronous evaluation of historical decision episodes against user feedback overrides.
-* **Interactive Simulator Dashboard:** Developer control panel to simulate context, test event policies, and inspect metric rollups.
+- **Focus Report (Shadow Mode v0):** Read-only evaluation mode analyzing Slack and Google Calendar metadata over a 2-week period without blocking, delaying, or modifying live messages.
+- **Pure Shadow Policy Engine:** Deterministic counterfactual policy evaluating whether incoming events should be delivered immediately, delayed to meeting boundaries, or batched.
+- **Sampled Review & Label Queue:** Solves ground-truth collection by enabling engineers to review sampled counterfactual delays and provide feedback.
+- **Deterministic Rules & Focus Inference:** Infers user focus states (`ooo`, `meeting`, `focus_block`, `quiet_window`, `available`) based on calendar boundaries and activity patterns.
+- **LLM Critic Review (Offline):** Asynchronous evaluation of historical decision episodes against user feedback overrides.
+- **Interactive Simulator Dashboard:** Developer control panel to simulate context, test event policies, and inspect metric rollups.
 
 ---
 
 ## 🏛️ Architecture Overview
 
 The system consists of the following packages:
+
 1. **API Backend (`apps/api`):** Fastify TypeScript service hosting context snapshots, event ingestion, decision history, and shadow metrics.
 2. **Web Simulator (`apps/web`):** React, Vite, and Tailwind CSS operator dashboard.
 3. **Embedding Engine (`packages/embedding-engine`):** Local vector embedding generator (ONNX / Transformer.js fallback).
@@ -44,23 +45,39 @@ The system consists of the following packages:
 
 ## 🛠️ Tech Stack
 
-* **Backend:** Node.js, Fastify, TypeScript, Prisma, Vitest.
-* **Database:** PostgreSQL, Redis.
-* **Frontend:** React, Vite, Tailwind CSS, Framer Motion.
-* **Domain Engine:** Pure functional TypeScript policies.
+- **Backend:** Node.js, Fastify, TypeScript, Prisma, Vitest.
+- **Database:** PostgreSQL, Redis.
+- **Frontend:** React, Vite, Tailwind CSS, Framer Motion.
+- **Domain Engine:** Pure functional TypeScript policies.
 
 ---
 
 ## ⚙️ Environment Setup & Installation
 
+**Prerequisites:**
+
+- **Node.js:** `20 LTS` (see `.nvmrc`, `engines.node >= 20.0.0`)
+- **pnpm:** `9.15.9` (`corepack enable` or `npm install -g pnpm@9.15.9`)
+- **Docker & Docker Compose** (for PostgreSQL 15 and Redis 7)
+
 Clone the repository and install all workspace dependencies:
+
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 ```
 
 Configure environment variables by copying `.env.example` to `.env`:
+
 ```bash
 cp .env.example .env
+```
+
+Start PostgreSQL and Redis and apply database migrations:
+
+```bash
+docker compose up -d postgres redis
+set -a && source .env && set +a
+pnpm --filter @interrupt-iq/api exec prisma migrate deploy
 ```
 
 ---
@@ -68,18 +85,20 @@ cp .env.example .env
 ## 💻 Running Locally
 
 ### Development Mode
+
 ```bash
 pnpm run dev
 ```
 
-### Type Checking
-```bash
-pnpm exec tsc --noEmit
-```
+### Quality Checks & Testing
 
-### Running Test Suites
 ```bash
+pnpm run format:check
+pnpm run lint
+pnpm run typecheck
+pnpm run build
 pnpm run test
+pnpm run test:coverage
 ```
 
 ---
@@ -87,17 +106,20 @@ pnpm run test
 ## 🐳 Docker Setup
 
 Build and launch Postgres, Redis, API, and Web client:
+
 ```bash
-docker-compose up --build
+docker compose up -d --build
 ```
 
 ---
 
 ## 📖 System Documentation
 
-- [Focus Report Spec (v0)](file:///d:/interuptiq/docs/product/focus-report-spec.md)
-- [Focus Report Implementation Plan](file:///d:/interuptiq/docs/product/focus-report-implementation-plan.md)
-- [Slack Feasibility Analysis](file:///d:/interuptiq/docs/integrations/slack-feasibility.md)
-- [Google Calendar Feasibility Analysis](file:///d:/interuptiq/docs/integrations/google-calendar-feasibility.md)
-- [Attention Engine Long-Term Spec](file:///d:/interuptiq/docs/architecture/attention-engine.md)
-
+- [Local Development Setup](docs/SETUP.md)
+- [Focus Report Spec (v0)](docs/product/focus-report-spec.md)
+- [Focus Report Implementation Plan](docs/product/focus-report-implementation-plan.md)
+- [Slack Feasibility Analysis](docs/integrations/slack-feasibility.md)
+- [Google Calendar Feasibility Analysis](docs/integrations/google-calendar-feasibility.md)
+- [Attention Engine Long-Term Spec](docs/architecture/attention-engine.md)
+- [Technical Baseline Audit](docs/audit/technical-baseline.md)
+- [Foundation Recovery Report](docs/audit/foundation-recovery.md)

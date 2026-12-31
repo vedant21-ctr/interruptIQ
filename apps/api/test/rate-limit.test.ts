@@ -17,9 +17,19 @@ import {
 describe('API Rate Limiting & Abuse Protection', () => {
   let app: FastifyInstance;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     memoryStore.reset();
     vi.restoreAllMocks();
+    const redis = cacheService.getRedisClient();
+    if (redis) {
+      const testPrefixes = ['rl:ip:127.0.0.1:*', 'rl:ip:10.*:*', 'rl:user:user-*:*'];
+      for (const pattern of testPrefixes) {
+        const keys = await redis.keys(pattern);
+        if (keys.length > 0) {
+          await redis.del(...keys);
+        }
+      }
+    }
   });
 
   afterEach(async () => {
@@ -133,38 +143,68 @@ describe('API Rate Limiting & Abuse Protection', () => {
       // Exact and descendant matches for prefix route groups
       expect(resolveRoutePolicy('POST', '/api/v1/events', defaultLimits).group).toBe('events');
       expect(resolveRoutePolicy('GET', '/api/v1/events/123', defaultLimits).group).toBe('events');
-      expect(resolveRoutePolicy('GET', '/api/v1/events/123/status', defaultLimits).group).toBe('events');
+      expect(resolveRoutePolicy('GET', '/api/v1/events/123/status', defaultLimits).group).toBe(
+        'events'
+      );
 
       // False-prefix events routes must NOT match events policy, falling through to global
-      expect(resolveRoutePolicy('POST', '/api/v1/eventsSomething', defaultLimits).group).toBe('global');
-      expect(resolveRoutePolicy('GET', '/api/v1/eventsExtra/123', defaultLimits).group).toBe('global');
+      expect(resolveRoutePolicy('POST', '/api/v1/eventsSomething', defaultLimits).group).toBe(
+        'global'
+      );
+      expect(resolveRoutePolicy('GET', '/api/v1/eventsExtra/123', defaultLimits).group).toBe(
+        'global'
+      );
 
       // Auth endpoint boundary matching
       expect(resolveRoutePolicy('POST', '/api/v1/auth', defaultLimits).group).toBe('auth');
       expect(resolveRoutePolicy('POST', '/api/v1/auth/login', defaultLimits).group).toBe('auth');
-      expect(resolveRoutePolicy('POST', '/api/v1/authenticate', defaultLimits).group).toBe('global');
-      expect(resolveRoutePolicy('GET', '/api/v1/author/profile', defaultLimits).group).toBe('global');
+      expect(resolveRoutePolicy('POST', '/api/v1/authenticate', defaultLimits).group).toBe(
+        'global'
+      );
+      expect(resolveRoutePolicy('GET', '/api/v1/author/profile', defaultLimits).group).toBe(
+        'global'
+      );
 
       // Decision endpoint boundary matching
       expect(resolveRoutePolicy('POST', '/api/v1/decision', defaultLimits).group).toBe('decision');
-      expect(resolveRoutePolicy('POST', '/api/v1/decision/evaluate', defaultLimits).group).toBe('decision');
+      expect(resolveRoutePolicy('POST', '/api/v1/decision/evaluate', defaultLimits).group).toBe(
+        'decision'
+      );
       expect(resolveRoutePolicy('POST', '/api/v1/decisions', defaultLimits).group).toBe('global');
-      expect(resolveRoutePolicy('POST', '/api/v1/decisionSomething', defaultLimits).group).toBe('global');
+      expect(resolveRoutePolicy('POST', '/api/v1/decisionSomething', defaultLimits).group).toBe(
+        'global'
+      );
 
       // Critic endpoint boundary matching
       expect(resolveRoutePolicy('POST', '/api/v1/critic', defaultLimits).group).toBe('critic');
-      expect(resolveRoutePolicy('POST', '/api/v1/critic/evaluate', defaultLimits).group).toBe('critic');
+      expect(resolveRoutePolicy('POST', '/api/v1/critic/evaluate', defaultLimits).group).toBe(
+        'critic'
+      );
       expect(resolveRoutePolicy('POST', '/api/v1/critical', defaultLimits).group).toBe('global');
       expect(resolveRoutePolicy('POST', '/api/v1/criticExtra', defaultLimits).group).toBe('global');
 
       // Retrieval endpoint boundary matching
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/retrieve', defaultLimits).group).toBe('retrieval');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/retrieve/custom', defaultLimits).group).toBe('retrieval');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/retrieveSomething', defaultLimits).group).toBe('global');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/embed', defaultLimits).group).toBe('retrieval');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/embedding', defaultLimits).group).toBe('global');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/reindex', defaultLimits).group).toBe('retrieval');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/reindexing', defaultLimits).group).toBe('global');
+      expect(resolveRoutePolicy('POST', '/api/v1/memory/retrieve', defaultLimits).group).toBe(
+        'retrieval'
+      );
+      expect(
+        resolveRoutePolicy('POST', '/api/v1/memory/retrieve/custom', defaultLimits).group
+      ).toBe('retrieval');
+      expect(
+        resolveRoutePolicy('POST', '/api/v1/memory/retrieveSomething', defaultLimits).group
+      ).toBe('global');
+      expect(resolveRoutePolicy('POST', '/api/v1/memory/embed', defaultLimits).group).toBe(
+        'retrieval'
+      );
+      expect(resolveRoutePolicy('POST', '/api/v1/memory/embedding', defaultLimits).group).toBe(
+        'global'
+      );
+      expect(resolveRoutePolicy('POST', '/api/v1/memory/reindex', defaultLimits).group).toBe(
+        'retrieval'
+      );
+      expect(resolveRoutePolicy('POST', '/api/v1/memory/reindexing', defaultLimits).group).toBe(
+        'global'
+      );
 
       // Exempt routes boundary matching
       expect(resolveRoutePolicy('GET', '/health', defaultLimits).isExempt).toBe(true);
@@ -341,22 +381,35 @@ describe('API Rate Limiting & Abuse Protection', () => {
         rateLimit: {
           enabled: true,
           globalMax: 1,
-          globalWindowMs: 50, // 50ms test window
+          globalWindowMs: 80, // 80ms test window
         },
       });
       await app.ready();
       setupPrismaMock(app);
 
-      const res1 = await app.inject({ method: 'GET', url: '/api/v1/test-expire' });
+      const isolatedIp = `10.99.${Math.floor(Math.random() * 200) + 1}.${Math.floor(Math.random() * 200) + 1}`;
+      const res1 = await app.inject({
+        method: 'GET',
+        url: '/api/v1/test-expire',
+        remoteAddress: isolatedIp,
+      });
       expect(res1.statusCode).toBe(404);
 
-      const res2 = await app.inject({ method: 'GET', url: '/api/v1/test-expire' });
+      const res2 = await app.inject({
+        method: 'GET',
+        url: '/api/v1/test-expire',
+        remoteAddress: isolatedIp,
+      });
       expect(res2.statusCode).toBe(429);
 
-      // Wait for window to expire
-      await new Promise((r) => setTimeout(r, 60));
+      // Wait for window to expire (with tolerance for Redis PEXPIRE)
+      await new Promise((r) => setTimeout(r, 120));
 
-      const res3 = await app.inject({ method: 'GET', url: '/api/v1/test-expire' });
+      const res3 = await app.inject({
+        method: 'GET',
+        url: '/api/v1/test-expire',
+        remoteAddress: isolatedIp,
+      });
       expect(res3.statusCode).toBe(404); // Quota restored
     });
 
@@ -883,4 +936,3 @@ describe('API Rate Limiting & Abuse Protection', () => {
     });
   });
 });
-

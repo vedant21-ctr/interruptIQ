@@ -48,9 +48,7 @@ export function calculateFocusReportMetrics(
 
   // 3. Estimated Avoidable Share (DERIVED)
   const avoidableCount =
-    outcomeCounts.DELAY_TO_MEETING_END +
-    outcomeCounts.DELAY_TO_BOUNDARY +
-    outcomeCounts.BATCH;
+    outcomeCounts.DELAY_TO_MEETING_END + outcomeCounts.DELAY_TO_BOUNDARY + outcomeCounts.BATCH;
   const estimatedAvoidableShare = totalCount > 0 ? avoidableCount / totalCount : 0;
 
   // 4. Critical Delay Rate & Adjusted Avoidable Share from User Reviews (DERIVED)
@@ -64,19 +62,19 @@ export function calculateFocusReportMetrics(
 
   // 5. Estimated Recovery Exposure Cost (ESTIMATED)
   const focusTimeInterrupts = stateCounts.focus_block + stateCounts.quiet_window;
-  const estimatedRecoveryCostMinutes =
-    focusTimeInterrupts * config.recoveryMinutesAssumption;
+  const estimatedRecoveryCostMinutes = focusTimeInterrupts * config.recoveryMinutesAssumption;
 
   // 6. Fragmentation Score & Longest Protected Block (DERIVED)
-  const { fragmentationScoreMinutes, longestProtectedBlockMinutes } =
-    calculateGapsAndFragmentation(records, decisions);
+  const { fragmentationScoreMinutes, longestProtectedBlockMinutes } = calculateGapsAndFragmentation(
+    records,
+    decisions
+  );
 
   // 7. Team @channel Cost (ESTIMATED)
   const broadcastCount = records.filter(
     (r) => r.mentionType === 'channel' || r.mentionType === 'here'
   ).length;
-  const teamChannelCostEngineerHours =
-    (broadcastCount * config.recoveryMinutesAssumption) / 60;
+  const teamChannelCostEngineerHours = (broadcastCount * config.recoveryMinutesAssumption) / 60;
 
   return {
     totalInterruptions: {
@@ -163,8 +161,7 @@ function calculateGapsAndFragmentation(
   gaps.sort((a, b) => a - b);
 
   const mid = Math.floor(gaps.length / 2);
-  const medianGap =
-    gaps.length % 2 !== 0 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
+  const medianGap = gaps.length % 2 !== 0 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
   const longestGap = gaps.length > 0 ? Math.max(...gaps) : 0;
 
   return {

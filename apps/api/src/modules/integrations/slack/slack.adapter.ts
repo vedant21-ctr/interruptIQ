@@ -204,13 +204,7 @@ export class SlackAdapter implements IntegrationAdapter {
 
       const rawChannels = listData.channels || [];
       for (const ch of rawChannels) {
-        const type = ch.is_im
-          ? 'im'
-          : ch.is_mpim
-          ? 'mpim'
-          : ch.is_private
-          ? 'private'
-          : 'public';
+        const type = ch.is_im ? 'im' : ch.is_mpim ? 'mpim' : ch.is_private ? 'private' : 'public';
         channels.push({ id: ch.id, type });
       }
 

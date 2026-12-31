@@ -15,7 +15,7 @@ export interface RawGoogleCalendarEventPayload {
 /**
  * Ephemeral Normalization Boundary for Google Calendar Payloads.
  * Converts raw Google Calendar API event payloads into normalized DerivedCalendarBlock objects.
- * 
+ *
  * CRITICAL PRIVACY GUARANTEE:
  * Event titles (summary), descriptions, and attendee email addresses are inspected
  * transiently in memory to derive meeting kind (`ooo`, `meeting`, `focus_block`, `other`),
@@ -30,8 +30,10 @@ export function normalizeGoogleCalendarEvent(
     return null; // Skip cancelled meetings
   }
 
-  const startIso = payload.start?.dateTime || (payload.start?.date ? `${payload.start.date}T00:00:00Z` : null);
-  const endIso = payload.end?.dateTime || (payload.end?.date ? `${payload.end.date}T23:59:59Z` : null);
+  const startIso =
+    payload.start?.dateTime || (payload.start?.date ? `${payload.start.date}T00:00:00Z` : null);
+  const endIso =
+    payload.end?.dateTime || (payload.end?.date ? `${payload.end.date}T23:59:59Z` : null);
 
   if (!startIso || !endIso) {
     return null; // Skip invalid timing bounds
@@ -43,7 +45,11 @@ export function normalizeGoogleCalendarEvent(
   // 1. Determine Kind Transiently
   let kind: 'ooo' | 'meeting' | 'focus_block' | 'other' = 'other';
 
-  if (payload.eventType === 'outOfOffice' || summaryUpper.includes('OOO') || summaryUpper.includes('VACATION')) {
+  if (
+    payload.eventType === 'outOfOffice' ||
+    summaryUpper.includes('OOO') ||
+    summaryUpper.includes('VACATION')
+  ) {
     kind = 'ooo';
   } else if (payload.eventType === 'focusTime' || summaryUpper.includes('FOCUS')) {
     kind = 'focus_block';

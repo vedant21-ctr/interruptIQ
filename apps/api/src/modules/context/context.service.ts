@@ -1,5 +1,10 @@
 import { ContextRepository } from './context.repository';
-import { CreateContextSnapshotDto, ContextSnapshotResponseDto, PatchContextSnapshotDto, CreateContextSnapshotSchema } from './context.dto';
+import {
+  CreateContextSnapshotDto,
+  ContextSnapshotResponseDto,
+  PatchContextSnapshotDto,
+  CreateContextSnapshotSchema,
+} from './context.dto';
 import { NotFoundError } from '../../errors/app-error';
 
 export class ContextService {
@@ -22,7 +27,7 @@ export class ContextService {
       location: snapshot.location,
       motion: snapshot.motion,
       heartRate: snapshot.heartRate,
-      
+
       currentTask: snapshot.currentTask,
       focusLevel: snapshot.focusLevel,
       calendarStatus: snapshot.calendarStatus,
@@ -30,7 +35,7 @@ export class ContextService {
       deviceStatus: snapshot.deviceStatus,
       manualNotes: snapshot.manualNotes,
       metadata: (snapshot.metadata as Record<string, any>) || null,
-      
+
       createdAt: snapshot.createdAt.toISOString(),
     };
   }
@@ -43,12 +48,18 @@ export class ContextService {
     return this.mapToResponseDto(latest);
   }
 
-  async createSnapshot(userId: string, data: CreateContextSnapshotDto): Promise<ContextSnapshotResponseDto> {
+  async createSnapshot(
+    userId: string,
+    data: CreateContextSnapshotDto
+  ): Promise<ContextSnapshotResponseDto> {
     const created = await this.repository.create(userId, data);
     return this.mapToResponseDto(created);
   }
 
-  async patchContext(userId: string, patchData: PatchContextSnapshotDto): Promise<ContextSnapshotResponseDto> {
+  async patchContext(
+    userId: string,
+    patchData: PatchContextSnapshotDto
+  ): Promise<ContextSnapshotResponseDto> {
     let baseData: CreateContextSnapshotDto = {
       battery: 100,
       charging: false,
@@ -93,9 +104,10 @@ export class ContextService {
     const mergedData = {
       ...baseData,
       ...patchData,
-      metadata: (baseData.metadata || patchData.metadata)
-        ? { ...(baseData.metadata || {}), ...(patchData.metadata || {}) }
-        : null,
+      metadata:
+        baseData.metadata || patchData.metadata
+          ? { ...(baseData.metadata || {}), ...(patchData.metadata || {}) }
+          : null,
     };
 
     const parsed = CreateContextSnapshotSchema.parse(mergedData);
@@ -109,9 +121,9 @@ export class ContextService {
   ): Promise<{ items: ContextSnapshotResponseDto[]; total: number; page: number; limit: number }> {
     const skip = (page - 1) * limit;
     const { items, total } = await this.repository.findManyByUserId(userId, skip, limit);
-    
+
     return {
-      items: items.map(item => this.mapToResponseDto(item)),
+      items: items.map((item) => this.mapToResponseDto(item)),
       total,
       page,
       limit,

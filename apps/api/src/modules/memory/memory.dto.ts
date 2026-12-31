@@ -12,12 +12,17 @@ export const MemorySearchSchema = z.object({
   userAction: z.string().optional(),
   startDate: z.string().datetime({ message: 'Start date must be a valid ISO datetime' }).optional(),
   endDate: z.string().datetime({ message: 'End date must be a valid ISO datetime' }).optional(),
-  minConfidence: z.preprocess((val) => val ? parseFloat(val as string) : undefined, z.number().min(0).max(1).optional()),
+  minConfidence: z.preprocess(
+    (val) => (val ? parseFloat(val as string) : undefined),
+    z.number().min(0).max(1).optional()
+  ),
   keyword: z.string().optional(),
 
   // Pagination
   page: z.preprocess((val) => parseInt(val as string, 10), z.number().int().min(1)).default(1),
-  limit: z.preprocess((val) => parseInt(val as string, 10), z.number().int().min(1).max(100)).default(20),
+  limit: z
+    .preprocess((val) => parseInt(val as string, 10), z.number().int().min(1).max(100))
+    .default(20),
 });
 
 export type CreateMemoryEpisodeDto = z.infer<typeof CreateMemoryEpisodeSchema>;

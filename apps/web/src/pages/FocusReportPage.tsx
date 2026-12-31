@@ -33,7 +33,9 @@ export function FocusReportPage({
   const [internalReport, setInternalReport] = useState<any | null>(initialReport || null);
   const [internalLoading, setInternalLoading] = useState<boolean>(false);
   const [submittingReviewId, setSubmittingReviewId] = useState<string | null>(null);
-  const [userReviews, setUserReviews] = useState<Record<string, 'AGREE' | 'UNSURE' | 'DISAGREE'>>({});
+  const [userReviews, setUserReviews] = useState<Record<string, 'AGREE' | 'UNSURE' | 'DISAGREE'>>(
+    {}
+  );
 
   const report = initialReport ?? internalReport;
   const loading = externalLoading || internalLoading;
@@ -107,7 +109,9 @@ export function FocusReportPage({
     return (
       <div className="p-12 text-center bg-zinc-900/40 border border-zinc-800 rounded-2xl space-y-4">
         <div className="w-8 h-8 rounded-full border-2 border-violet-500 border-t-transparent animate-spin mx-auto" />
-        <p className="text-xs font-semibold text-zinc-400">Evaluating Shadow Policy & Focus State Timelines...</p>
+        <p className="text-xs font-semibold text-zinc-400">
+          Evaluating Shadow Policy & Focus State Timelines...
+        </p>
       </div>
     );
   }
@@ -116,9 +120,12 @@ export function FocusReportPage({
     return (
       <div className="p-12 text-center bg-zinc-900/40 border border-zinc-800 rounded-2xl space-y-4">
         <Clock className="w-10 h-10 text-zinc-600 mx-auto" />
-        <h3 className="text-sm font-bold text-white uppercase tracking-wider">No Focus Report Generated</h3>
+        <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+          No Focus Report Generated
+        </h3>
         <p className="text-xs text-zinc-500 max-w-md mx-auto">
-          Click below to generate a read-only Focus Report evaluating your historical Slack and Google Calendar data against the pure Shadow Policy.
+          Click below to generate a read-only Focus Report evaluating your historical Slack and
+          Google Calendar data against the pure Shadow Policy.
         </p>
         <button
           onClick={handleRefresh}
@@ -169,12 +176,18 @@ export function FocusReportPage({
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-violet-400" />
             <h2 className="text-lg font-black tracking-tight text-white">
-              Focus Report <span className="text-xs px-2 py-0.5 rounded bg-violet-500/10 border border-violet-500/20 text-violet-400 font-mono">v0 Shadow Mode</span>
+              Focus Report{' '}
+              <span className="text-xs px-2 py-0.5 rounded bg-violet-500/10 border border-violet-500/20 text-violet-400 font-mono">
+                v0 Shadow Mode
+              </span>
             </h2>
           </div>
           <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
             <Calendar className="w-3.5 h-3.5 text-zinc-500" />
-            Reporting Period: <span className="font-semibold text-zinc-200">{startDateStr} – {endDateStr}</span>
+            Reporting Period:{' '}
+            <span className="font-semibold text-zinc-200">
+              {startDateStr} – {endDateStr}
+            </span>
           </p>
         </div>
 
@@ -191,7 +204,9 @@ export function FocusReportPage({
       {/* 2. Key High-Level Metrics Matrix */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div className="bg-zinc-900/40 border border-zinc-800/80 p-4 rounded-xl">
-          <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Total pings</p>
+          <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+            Total pings
+          </p>
           <p className="text-xl font-black text-white mt-1">{total}</p>
           <p className="text-[9px] text-zinc-600 mt-0.5">Notification candidates</p>
         </div>
@@ -215,7 +230,9 @@ export function FocusReportPage({
         </div>
 
         <div className="bg-zinc-900/40 border border-zinc-800/80 p-4 rounded-xl col-span-2 md:col-span-1">
-          <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Avoidable Share</p>
+          <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+            Avoidable Share
+          </p>
           <p className="text-xl font-black text-fuchsia-400 mt-1">{avoidableSharePct}%</p>
           <p className="text-[9px] text-zinc-600 mt-0.5">Potential flow protection</p>
         </div>
@@ -231,13 +248,36 @@ export function FocusReportPage({
           </h3>
           <div className="space-y-2.5">
             {[
-              { label: 'Meeting', count: stateCounts.meeting, color: 'bg-red-500/15 border-red-500/30 text-red-400' },
-              { label: 'Focus Block', count: stateCounts.focus_block, color: 'bg-violet-500/15 border-violet-500/30 text-violet-400' },
-              { label: 'Quiet Window (Proxy)', count: stateCounts.quiet_window, color: 'bg-amber-500/15 border-amber-500/30 text-amber-400' },
-              { label: 'Available', count: stateCounts.available, color: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' },
-              { label: 'Out of Office (OOO)', count: stateCounts.ooo, color: 'bg-zinc-800 border-zinc-700 text-zinc-400' },
+              {
+                label: 'Meeting',
+                count: stateCounts.meeting,
+                color: 'bg-red-500/15 border-red-500/30 text-red-400',
+              },
+              {
+                label: 'Focus Block',
+                count: stateCounts.focus_block,
+                color: 'bg-violet-500/15 border-violet-500/30 text-violet-400',
+              },
+              {
+                label: 'Quiet Window (Proxy)',
+                count: stateCounts.quiet_window,
+                color: 'bg-amber-500/15 border-amber-500/30 text-amber-400',
+              },
+              {
+                label: 'Available',
+                count: stateCounts.available,
+                color: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400',
+              },
+              {
+                label: 'Out of Office (OOO)',
+                count: stateCounts.ooo,
+                color: 'bg-zinc-800 border-zinc-700 text-zinc-400',
+              },
             ].map((item) => (
-              <div key={item.label} className="p-3 bg-zinc-900/80 border border-zinc-800 rounded-xl flex justify-between items-center">
+              <div
+                key={item.label}
+                className="p-3 bg-zinc-900/80 border border-zinc-800 rounded-xl flex justify-between items-center"
+              >
                 <span className="text-xs font-semibold text-zinc-300">{item.label}</span>
                 <span className={`text-xs font-black px-2.5 py-0.5 rounded border ${item.color}`}>
                   {item.count || 0}
@@ -255,19 +295,42 @@ export function FocusReportPage({
           </h3>
           <div className="space-y-2.5">
             {[
-              { label: 'Delivered Immediately', code: 'DELIVER', count: outcomes.DELIVER, color: 'text-emerald-400' },
-              { label: 'Delayed to Meeting End', code: 'DELAY_TO_MEETING_END', count: outcomes.DELAY_TO_MEETING_END, color: 'text-violet-400' },
-              { label: 'Delayed to Focus Boundary', code: 'DELAY_TO_BOUNDARY', count: outcomes.DELAY_TO_BOUNDARY, color: 'text-fuchsia-400' },
-              { label: 'Batched into Batch Window', code: 'BATCH', count: outcomes.BATCH, color: 'text-amber-400' },
+              {
+                label: 'Delivered Immediately',
+                code: 'DELIVER',
+                count: outcomes.DELIVER,
+                color: 'text-emerald-400',
+              },
+              {
+                label: 'Delayed to Meeting End',
+                code: 'DELAY_TO_MEETING_END',
+                count: outcomes.DELAY_TO_MEETING_END,
+                color: 'text-violet-400',
+              },
+              {
+                label: 'Delayed to Focus Boundary',
+                code: 'DELAY_TO_BOUNDARY',
+                count: outcomes.DELAY_TO_BOUNDARY,
+                color: 'text-fuchsia-400',
+              },
+              {
+                label: 'Batched into Batch Window',
+                code: 'BATCH',
+                count: outcomes.BATCH,
+                color: 'text-amber-400',
+              },
             ].map((item) => (
-              <div key={item.code} className="p-3 bg-zinc-900/80 border border-zinc-800 rounded-xl flex justify-between items-center">
+              <div
+                key={item.code}
+                className="p-3 bg-zinc-900/80 border border-zinc-800 rounded-xl flex justify-between items-center"
+              >
                 <div>
                   <span className="text-xs font-semibold text-zinc-300">{item.label}</span>
-                  <span className="block text-[9px] font-mono text-zinc-500 mt-0.5">{item.code}</span>
+                  <span className="block text-[9px] font-mono text-zinc-500 mt-0.5">
+                    {item.code}
+                  </span>
                 </div>
-                <span className={`text-sm font-black ${item.color}`}>
-                  {item.count || 0}
-                </span>
+                <span className={`text-sm font-black ${item.color}`}>{item.count || 0}</span>
               </div>
             ))}
           </div>
@@ -283,12 +346,13 @@ export function FocusReportPage({
               Sampled Policy Decisions Review Queue
             </h3>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Review counterfactual delays to validate whether the Shadow Policy decision was reasonable.
+              Review counterfactual delays to validate whether the Shadow Policy decision was
+              reasonable.
             </p>
           </div>
           <div className="text-xs px-3 py-1 bg-amber-500/10 border border-amber-500/20 text-amber-400 font-semibold rounded-lg flex items-center gap-1.5">
             <HelpCircle className="w-3.5 h-3.5" />
-            Evaluation Prompt: "Would this decision have been reasonable?"
+            Evaluation Prompt: &quot;Would this decision have been reasonable?&quot;
           </div>
         </div>
 
@@ -305,8 +369,8 @@ export function FocusReportPage({
                   ? existingReview.verdict === 'hurt'
                     ? 'DISAGREE'
                     : existingReview.verdict === 'fine'
-                    ? 'AGREE'
-                    : 'UNSURE'
+                      ? 'AGREE'
+                      : 'UNSURE'
                   : null);
 
               const timeStr = new Date(record.receivedAt).toLocaleTimeString([], {
@@ -419,7 +483,8 @@ export function FocusReportPage({
         ) : (
           <div className="p-8 text-center bg-zinc-950/40 rounded-xl border border-zinc-850">
             <p className="text-xs text-zinc-500">
-              No counterfactual delays sampled in this report period (or 0 total interruptions observed).
+              No counterfactual delays sampled in this report period (or 0 total interruptions
+              observed).
             </p>
           </div>
         )}

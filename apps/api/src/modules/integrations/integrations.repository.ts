@@ -188,10 +188,7 @@ export class IntegrationsRepository {
     });
   }
 
-  async findCalendarBlocks(
-    userId: string,
-    timeRange?: { start: Date; end: Date }
-  ): Promise<any[]> {
+  async findCalendarBlocks(userId: string, timeRange?: { start: Date; end: Date }): Promise<any[]> {
     const where: any = { userId };
     if (timeRange) {
       where.startAt = { gte: timeRange.start };

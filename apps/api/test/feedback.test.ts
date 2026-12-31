@@ -4,7 +4,7 @@ import { FastifyInstance } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env';
 
-import { isDatabaseAvailable } from './test-db';
+import { isDatabaseAvailable, requireTestDatabase } from './test-db';
 
 describe('Feedback Engine Integration', () => {
   let app: FastifyInstance;
@@ -18,7 +18,7 @@ describe('Feedback Engine Integration', () => {
     app = buildApp();
     await app.ready();
 
-    if (!(await isDatabaseAvailable(app.prisma))) return;
+    await requireTestDatabase(app.prisma);
 
     // Create a test user
     const user = await app.prisma.user.create({
@@ -87,7 +87,7 @@ describe('Feedback Engine Integration', () => {
   });
 
   describe('Feedback Lifecycle & Analytics', () => {
-    it.skipIf(!userId)('should create feedback successfully for a valid decision', async () => {
+    it('should create feedback successfully for a valid decision', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/feedback',
@@ -110,7 +110,7 @@ describe('Feedback Engine Integration', () => {
       feedbackId = body.feedback.id;
     });
 
-    it.skipIf(!userId)('should allow multiple feedback entries for a single decision', async () => {
+    it('should allow multiple feedback entries for a single decision', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/feedback',
@@ -128,7 +128,7 @@ describe('Feedback Engine Integration', () => {
       expect(body.feedback.userAction).toBe('OVERRIDDEN');
     });
 
-    it.skipIf(!userId)('should reject feedback for nonexistent decisions with 404', async () => {
+    it('should reject feedback for nonexistent decisions with 404', async () => {
       const nonexistentUuid = 'e8b7c71d-55db-44a6-993d-d00000000000';
       const response = await app.inject({
         method: 'POST',
@@ -143,7 +143,7 @@ describe('Feedback Engine Integration', () => {
       expect(response.statusCode).toBe(404);
     });
 
-    it.skipIf(!userId)('should fetch feedback details by ID', async () => {
+    it('should fetch feedback details by ID', async () => {
       const response = await app.inject({
         method: 'GET',
         url: `/api/v1/feedback/${feedbackId}`,
@@ -157,7 +157,7 @@ describe('Feedback Engine Integration', () => {
       expect(body.feedback.comment).toBe('Perfect timing');
     });
 
-    it.skipIf(!userId)('should calculate analytics ratios correctly', async () => {
+    it('should calculate analytics ratios correctly', async () => {
       // Current feedbacks:
       // 1. ACCEPTED
       // 2. OVERRIDDEN

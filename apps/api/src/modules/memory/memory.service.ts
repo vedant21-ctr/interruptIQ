@@ -31,7 +31,10 @@ export class MemoryService {
     };
   }
 
-  async createEpisode(userId: string, data: CreateMemoryEpisodeDto): Promise<MemoryEpisodeResponseDto> {
+  async createEpisode(
+    userId: string,
+    data: CreateMemoryEpisodeDto
+  ): Promise<MemoryEpisodeResponseDto> {
     // Duplicate prevention
     const existing = await this.repository.findEpisodeByDecisionId(data.decisionId);
     if (existing) {
@@ -44,9 +47,10 @@ export class MemoryService {
     }
 
     // Feedback summary construction
-    const feedbackSummary = decision.feedbacks.length > 0
-      ? decision.feedbacks.map(f => `${f.userAction}: ${f.comment || ''}`).join('; ')
-      : null;
+    const feedbackSummary =
+      decision.feedbacks.length > 0
+        ? decision.feedbacks.map((f) => `${f.userAction}: ${f.comment || ''}`).join('; ')
+        : null;
 
     // Outcome resolves to user override if available, else original decision type
     const outcome = decision.feedbacks[0]?.userAction || decision.decision;

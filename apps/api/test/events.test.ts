@@ -4,7 +4,7 @@ import { FastifyInstance } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env';
 
-import { isDatabaseAvailable } from './test-db';
+import { isDatabaseAvailable, requireTestDatabase } from './test-db';
 
 describe('Event Ingestion Engine Integration', () => {
   let app: FastifyInstance;
@@ -18,7 +18,7 @@ describe('Event Ingestion Engine Integration', () => {
     app = buildApp();
     await app.ready();
 
-    if (!(await isDatabaseAvailable(app.prisma))) return;
+    await requireTestDatabase(app.prisma);
 
     // Create a test user for auth context
     const user = await app.prisma.user.create({
@@ -30,10 +30,7 @@ describe('Event Ingestion Engine Integration', () => {
     userId = user.id;
 
     // Generate JWT
-    authToken = jwt.sign(
-      { userId: user.id, email: user.email },
-      env.JWT_SECRET
-    );
+    authToken = jwt.sign({ userId: user.id, email: user.email }, env.JWT_SECRET);
   });
 
   afterAll(async () => {
@@ -69,7 +66,7 @@ describe('Event Ingestion Engine Integration', () => {
   });
 
   describe('Event Operations Cycle', () => {
-    it.skipIf(!userId)('should ingest a new event successfully', async () => {
+    it('should ingest a new event successfully', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/events',
@@ -94,11 +91,11 @@ describe('Event Ingestion Engine Integration', () => {
       expect(body.event.title).toBe('Direct Message');
       expect(body.event.priority).toBe('medium');
       expect(body.event.payload).toEqual({ channel: 'D12345', urgent: false });
-      
+
       createdEventId = body.event.id;
     });
 
-    it.skipIf(!userId)('should fetch the specific event by ID', async () => {
+    it('should fetch the specific event by ID', async () => {
       const response = await app.inject({
         method: 'GET',
         url: `/api/v1/events/${createdEventId}`,
@@ -112,7 +109,7 @@ describe('Event Ingestion Engine Integration', () => {
       expect(body.event.body).toBe('Hello, are you available for a sync?');
     });
 
-    it.skipIf(!userId)('should return 404 for an invalid event ID format or nonexistent ID', async () => {
+    it('should return 404 for an invalid event ID format or nonexistent ID', async () => {
       const nonexistentUuid = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
       const response = await app.inject({
         method: 'GET',
@@ -122,7 +119,7 @@ describe('Event Ingestion Engine Integration', () => {
       expect(response.statusCode).toBe(404);
     });
 
-    it.skipIf(!userId)('should query multiple events with pagination and filtering', async () => {
+    it('should query multiple events with pagination and filtering', async () => {
       // Ingest another event first
       await app.inject({
         method: 'POST',
@@ -155,7 +152,7 @@ describe('Event Ingestion Engine Integration', () => {
       expect(listBody.items[1].source).toBe('Slack');
     });
 
-    it.skipIf(!userId)('should support pagination limit/page queries', async () => {
+    it('should support pagination limit/page queries', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/events',
@@ -169,7 +166,7 @@ describe('Event Ingestion Engine Integration', () => {
       expect(body.items[0].source).toBe('Slack'); // older item
     });
 
-    it.skipIf(!userId)('should filter events by source/category/priority', async () => {
+    it('should filter events by source/category/priority', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/events',
@@ -183,7 +180,7 @@ describe('Event Ingestion Engine Integration', () => {
       expect(body.items[0].source).toBe('GitHub');
     });
 
-    it.skipIf(!userId)('should search events by title/sender', async () => {
+    it('should search events by title/sender', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/events',
@@ -197,7 +194,7 @@ describe('Event Ingestion Engine Integration', () => {
       expect(body.items[0].sender).toBe('dependabot');
     });
 
-    it.skipIf(!userId)('should delete a specific event by ID', async () => {
+    it('should delete a specific event by ID', async () => {
       const response = await app.inject({
         method: 'DELETE',
         url: `/api/v1/events/${createdEventId}`,
@@ -205,7 +202,7 @@ describe('Event Ingestion Engine Integration', () => {
       });
 
       expect(response.statusCode).toBe(200);
-      
+
       // Verify GET by ID returns 404 now
       const getResponse = await app.inject({
         method: 'GET',
@@ -215,7 +212,7 @@ describe('Event Ingestion Engine Integration', () => {
       expect(getResponse.statusCode).toBe(404);
     });
 
-    it.skipIf(!userId)('should reject invalid categories', async () => {
+    it('should reject invalid categories', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/events',

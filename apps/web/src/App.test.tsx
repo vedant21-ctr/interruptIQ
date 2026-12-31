@@ -11,9 +11,15 @@ describe('useRealtimeData hook API integrations', () => {
       const storage: Record<string, string> = {};
       (globalThis as any).localStorage = {
         getItem: (key: string) => storage[key] || null,
-        setItem: (key: string, value: string) => { storage[key] = value; },
-        removeItem: (key: string) => { delete storage[key]; },
-        clear: () => { Object.keys(storage).forEach((k) => delete storage[k]); },
+        setItem: (key: string, value: string) => {
+          storage[key] = value;
+        },
+        removeItem: (key: string) => {
+          delete storage[key];
+        },
+        clear: () => {
+          Object.keys(storage).forEach((k) => delete storage[k]);
+        },
       };
     }
     localStorage.clear();

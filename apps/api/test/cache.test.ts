@@ -45,7 +45,7 @@ describe('Distributed Cache Service Tests', () => {
     await cache.set('test:expire', 'temp', 1);
     const ttl = await cache.ttl('test:expire');
     expect(ttl).toBeGreaterThanOrEqual(0);
-    
+
     // Simulate manual expiration to prevent long sleep delays in tests
     const innerFallback = (cache as any).fallbackCache;
     const item = innerFallback.get('test:expire');

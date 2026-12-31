@@ -6,7 +6,9 @@ export const EvaluateDecisionSchema = z.object({
 
 export const DecisionHistoryQuerySchema = z.object({
   page: z.preprocess((val) => parseInt(val as string, 10), z.number().int().min(1)).default(1),
-  limit: z.preprocess((val) => parseInt(val as string, 10), z.number().int().min(1).max(100)).default(20),
+  limit: z
+    .preprocess((val) => parseInt(val as string, 10), z.number().int().min(1).max(100))
+    .default(20),
 });
 
 export type EvaluateDecisionDto = z.infer<typeof EvaluateDecisionSchema>;
