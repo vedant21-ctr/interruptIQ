@@ -35,15 +35,15 @@ export class MemoryService {
     userId: string,
     data: CreateMemoryEpisodeDto
   ): Promise<MemoryEpisodeResponseDto> {
-    // Duplicate prevention
-    const existing = await this.repository.findEpisodeByDecisionId(data.decisionId);
-    if (existing) {
-      throw new BadRequestError('Memory Episode already exists for this Decision');
-    }
-
     const decision = await this.repository.findDecisionWithDetails(data.decisionId, userId);
     if (!decision) {
       throw new NotFoundError(`Decision with ID ${data.decisionId} not found`);
+    }
+
+    // Duplicate prevention after ownership verification
+    const existing = await this.repository.findEpisodeByDecisionId(data.decisionId);
+    if (existing) {
+      throw new BadRequestError('Memory Episode already exists for this Decision');
     }
 
     // Feedback summary construction

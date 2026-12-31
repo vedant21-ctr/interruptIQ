@@ -1,32 +1,49 @@
 import { IntegrationAdapter, NormalizedSyncResult, OAuthTokens } from '../integration.interface';
 import { normalizeGoogleCalendarEvent, RawGoogleCalendarEventPayload } from './google.normalizer';
 import { env } from '../../../config/env';
+import { BadRequestError } from '../../../errors/app-error';
 
 export class GoogleCalendarAdapter implements IntegrationAdapter {
   readonly providerId = 'google' as const;
 
-  getAuthorizationUrl(userId: string, state: string): string {
-    const clientId = env.GOOGLE_CLIENT_ID || 'mock-google-client-id';
+  getAuthorizationUrl(userId: string, state: string, codeChallenge?: string): string {
+    const clientId = env.GOOGLE_CLIENT_ID;
+    if (!clientId && (env.NODE_ENV === 'production' || !env.ALLOW_MOCK_INTEGRATIONS)) {
+      throw new BadRequestError('Google OAuth is not configured on this server.');
+    }
+    const effectiveClientId = clientId || 'mock-google-client-id';
     const redirectUri = `${env.APP_BASE_URL}/api/v1/integrations/google/callback`;
     const scopes = ['https://www.googleapis.com/auth/calendar.events.readonly'].join(' ');
 
-    return (
+    let url =
       `https://accounts.google.com/o/oauth2/v2/auth` +
-      `?client_id=${encodeURIComponent(clientId)}` +
+      `?client_id=${encodeURIComponent(effectiveClientId)}` +
       `&redirect_uri=${encodeURIComponent(redirectUri)}` +
       `&response_type=code` +
       `&scope=${encodeURIComponent(scopes)}` +
       `&access_type=offline` +
       `&prompt=consent` +
-      `&state=${encodeURIComponent(state)}`
-    );
+      `&state=${encodeURIComponent(state)}`;
+
+    if (codeChallenge) {
+      url += `&code_challenge=${encodeURIComponent(codeChallenge)}&code_challenge_method=S256`;
+    }
+
+    return url;
   }
 
-  async exchangeAuthorizationCode(code: string, redirectUri?: string): Promise<OAuthTokens> {
+  async exchangeAuthorizationCode(
+    code: string,
+    redirectUri?: string,
+    codeVerifier?: string
+  ): Promise<OAuthTokens> {
     const clientId = env.GOOGLE_CLIENT_ID;
     const clientSecret = env.GOOGLE_CLIENT_SECRET;
 
     if (!clientId || !clientSecret) {
+      if (env.NODE_ENV === 'production' || !env.ALLOW_MOCK_INTEGRATIONS) {
+        throw new BadRequestError('Google OAuth is not configured on this server.');
+      }
       // Mock tokens for dev/test mode
       return {
         accessToken: `mock-google-access-token-${Date.now()}`,
@@ -36,16 +53,21 @@ export class GoogleCalendarAdapter implements IntegrationAdapter {
       };
     }
 
+    const params = new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      code,
+      grant_type: 'authorization_code',
+      redirect_uri: redirectUri || `${env.APP_BASE_URL}/api/v1/integrations/google/callback`,
+    });
+    if (codeVerifier) {
+      params.set('code_verifier', codeVerifier);
+    }
+
     const response = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: clientId,
-        client_secret: clientSecret,
-        code,
-        grant_type: 'authorization_code',
-        redirect_uri: redirectUri || `${env.APP_BASE_URL}/api/v1/integrations/google/callback`,
-      }),
+      body: params,
     });
 
     const data = (await response.json()) as any;

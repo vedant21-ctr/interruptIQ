@@ -9,6 +9,7 @@ import observabilityPlugin from './plugins/observability';
 import rateLimitPlugin, { RateLimitPluginOptions } from './plugins/rate-limit';
 import { errorHandler } from './errors/global-handler';
 import { env } from './config/env';
+import { REDACT_PATHS } from './config/logger';
 
 // Route imports
 import { authRoutes } from './modules/auth/auth.routes';
@@ -23,6 +24,7 @@ import { analyticsRoutes } from './modules/analytics/analytics.routes';
 import { criticRoutes } from './modules/critic/critic.routes';
 import { integrationsRoutes } from './modules/integrations/integrations.routes';
 import { focusReportRoutes } from './modules/focus-report/focus-report.routes';
+import { privacyRoutes } from './modules/privacy/privacy.routes';
 
 export interface AppOptions {
   rateLimit?: RateLimitPluginOptions;
@@ -31,6 +33,7 @@ export interface AppOptions {
 export function buildApp(options?: AppOptions): FastifyInstance {
   const loggerConfig = {
     development: {
+      redact: { paths: REDACT_PATHS, censor: '[REDACTED]' },
       transport: {
         target: 'pino-pretty',
         options: {
@@ -41,7 +44,9 @@ export function buildApp(options?: AppOptions): FastifyInstance {
       },
       level: 'debug',
     },
-    production: true,
+    production: {
+      redact: { paths: REDACT_PATHS, censor: '[REDACTED]' },
+    },
     test: false,
   };
 
@@ -51,6 +56,7 @@ export function buildApp(options?: AppOptions): FastifyInstance {
   const app = Fastify({
     logger: loggerConfig[currentEnv],
     trustProxy: env.TRUST_PROXY,
+    bodyLimit: 1048576,
   });
 
   // Global Error Handler
@@ -63,15 +69,17 @@ export function buildApp(options?: AppOptions): FastifyInstance {
   app.register(rateLimitPlugin, options?.rateLimit);
 
   // Security & Utility Plugins
+  const allowedOrigins = env.ALLOWED_ORIGINS
+    ? env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+    : [env.FRONTEND_URL, 'http://localhost:5173', 'http://localhost'];
+
   app.register(cors, {
-    origin:
-      env.NODE_ENV === 'production'
-        ? process.env.ALLOWED_ORIGINS
-          ? process.env.ALLOWED_ORIGINS.split(',')
-          : false
-        : true,
+    origin: env.NODE_ENV === 'production' ? allowedOrigins : true,
+    credentials: true,
   });
-  app.register(helmet, { contentSecurityPolicy: false }); // Disable CSP for Swagger UI compatibility
+  app.register(helmet, {
+    contentSecurityPolicy: env.NODE_ENV === 'production',
+  });
 
   // Database Connection
   app.register(prismaPlugin);
@@ -148,6 +156,7 @@ export function buildApp(options?: AppOptions): FastifyInstance {
       api.register(criticRoutes, { prefix: '/critic' });
       api.register(integrationsRoutes, { prefix: '/integrations' });
       api.register(focusReportRoutes, { prefix: '/focus-report' });
+      api.register(privacyRoutes, { prefix: '/privacy' });
     },
     { prefix: '/api/v1' }
   );

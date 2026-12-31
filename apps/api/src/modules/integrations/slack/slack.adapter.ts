@@ -2,12 +2,17 @@ import crypto from 'crypto';
 import { IntegrationAdapter, NormalizedSyncResult, OAuthTokens } from '../integration.interface';
 import { normalizeSlackMessage, RawSlackMessagePayload } from './slack.normalizer';
 import { env } from '../../../config/env';
+import { BadRequestError } from '../../../errors/app-error';
 
 export class SlackAdapter implements IntegrationAdapter {
   readonly providerId = 'slack' as const;
 
-  getAuthorizationUrl(userId: string, state: string): string {
-    const clientId = env.SLACK_CLIENT_ID || 'mock-slack-client-id';
+  getAuthorizationUrl(userId: string, state: string, codeChallenge?: string): string {
+    const clientId = env.SLACK_CLIENT_ID;
+    if (!clientId && (env.NODE_ENV === 'production' || !env.ALLOW_MOCK_INTEGRATIONS)) {
+      throw new BadRequestError('Slack OAuth is not configured on this server.');
+    }
+    const effectiveClientId = clientId || 'mock-slack-client-id';
     const redirectUri = `${env.APP_BASE_URL}/api/v1/integrations/slack/callback`;
     const userScopes = [
       'channels:history',
@@ -21,20 +26,32 @@ export class SlackAdapter implements IntegrationAdapter {
       'users:read',
     ].join(',');
 
-    return (
+    let url =
       `https://slack.com/oauth/v2/authorize` +
-      `?client_id=${encodeURIComponent(clientId)}` +
+      `?client_id=${encodeURIComponent(effectiveClientId)}` +
       `&user_scope=${encodeURIComponent(userScopes)}` +
       `&redirect_uri=${encodeURIComponent(redirectUri)}` +
-      `&state=${encodeURIComponent(state)}`
-    );
+      `&state=${encodeURIComponent(state)}`;
+
+    if (codeChallenge) {
+      url += `&code_challenge=${encodeURIComponent(codeChallenge)}&code_challenge_method=S256`;
+    }
+
+    return url;
   }
 
-  async exchangeAuthorizationCode(code: string, redirectUri?: string): Promise<OAuthTokens> {
+  async exchangeAuthorizationCode(
+    code: string,
+    redirectUri?: string,
+    codeVerifier?: string
+  ): Promise<OAuthTokens> {
     const clientId = env.SLACK_CLIENT_ID;
     const clientSecret = env.SLACK_CLIENT_SECRET;
 
     if (!clientId || !clientSecret) {
+      if (env.NODE_ENV === 'production' || !env.ALLOW_MOCK_INTEGRATIONS) {
+        throw new BadRequestError('Slack OAuth is not configured on this server.');
+      }
       // Return safe mock tokens for testing/development environments
       return {
         accessToken: `mock-slack-access-token-${Date.now()}`,
@@ -53,15 +70,20 @@ export class SlackAdapter implements IntegrationAdapter {
       };
     }
 
+    const params = new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      code,
+      redirect_uri: redirectUri || `${env.APP_BASE_URL}/api/v1/integrations/slack/callback`,
+    });
+    if (codeVerifier) {
+      params.set('code_verifier', codeVerifier);
+    }
+
     const response = await fetch('https://slack.com/api/oauth.v2.access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: clientId,
-        client_secret: clientSecret,
-        code,
-        redirect_uri: redirectUri || `${env.APP_BASE_URL}/api/v1/integrations/slack/callback`,
-      }),
+      body: params,
     });
 
     const data = (await response.json()) as any;
@@ -265,9 +287,18 @@ export class SlackAdapter implements IntegrationAdapter {
     timestamp: string,
     rawBody: string
   ): boolean {
-    const fiveMinutesAgo = Math.floor(Date.now() / 1000) - 60 * 5;
-    if (parseInt(timestamp, 10) < fiveMinutesAgo) {
-      return false; // Prevent replay attacks
+    if (!signingSecret || !signature || !timestamp) {
+      return false;
+    }
+
+    const parsedTs = Number(timestamp);
+    if (!Number.isFinite(parsedTs)) {
+      return false;
+    }
+
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    if (Math.abs(nowSeconds - parsedTs) > 60 * 5) {
+      return false; // Prevent replay and future-dated timestamp attacks
     }
 
     const sigBasestring = `v0:${timestamp}:${rawBody}`;
@@ -275,8 +306,8 @@ export class SlackAdapter implements IntegrationAdapter {
       'v0=' +
       crypto.createHmac('sha256', signingSecret).update(sigBasestring, 'utf8').digest('hex');
 
-    const bufA = Buffer.from(mySignature);
-    const bufB = Buffer.from(signature);
+    const bufA = Buffer.from(mySignature, 'utf8');
+    const bufB = Buffer.from(signature, 'utf8');
 
     if (bufA.length !== bufB.length) {
       return false;

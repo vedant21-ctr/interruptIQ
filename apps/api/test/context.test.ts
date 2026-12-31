@@ -4,7 +4,7 @@ import { FastifyInstance } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env';
 
-import { isDatabaseAvailable, requireTestDatabase } from './test-db';
+import { createTestAuthToken, isDatabaseAvailable, requireTestDatabase } from './test-db';
 
 describe('Context Intelligence Engine Integration', () => {
   let app: FastifyInstance;
@@ -29,7 +29,7 @@ describe('Context Intelligence Engine Integration', () => {
     userId = user.id;
 
     // Generate JWT
-    authToken = jwt.sign({ userId: user.id, email: user.email }, env.JWT_SECRET);
+    authToken = await createTestAuthToken(app.prisma, user);
   });
 
   afterAll(async () => {

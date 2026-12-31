@@ -25,13 +25,14 @@ export class IntegrationsService {
   async getAuthorizationUrl(
     userId: string,
     provider: 'slack' | 'google',
-    state: string
+    state: string,
+    codeChallenge?: string
   ): Promise<string> {
     if (provider === 'slack') {
-      return this.slackAdapter.getAuthorizationUrl(userId, state);
+      return this.slackAdapter.getAuthorizationUrl(userId, state, codeChallenge);
     }
     if (provider === 'google') {
-      return this.googleAdapter.getAuthorizationUrl(userId, state);
+      return this.googleAdapter.getAuthorizationUrl(userId, state, codeChallenge);
     }
     throw new BadRequestError(`Unsupported integration provider: ${provider}`);
   }
@@ -40,13 +41,14 @@ export class IntegrationsService {
     userId: string,
     provider: 'slack' | 'google',
     code: string,
-    redirectUri?: string
+    redirectUri?: string,
+    codeVerifier?: string
   ): Promise<ConnectionStatusDto> {
     let tokens: OAuthTokens;
     if (provider === 'slack') {
-      tokens = await this.slackAdapter.exchangeAuthorizationCode(code, redirectUri);
+      tokens = await this.slackAdapter.exchangeAuthorizationCode(code, redirectUri, codeVerifier);
     } else if (provider === 'google') {
-      tokens = await this.googleAdapter.exchangeAuthorizationCode(code, redirectUri);
+      tokens = await this.googleAdapter.exchangeAuthorizationCode(code, redirectUri, codeVerifier);
     } else {
       throw new BadRequestError(`Unsupported integration provider: ${provider}`);
     }
@@ -191,6 +193,12 @@ export class IntegrationsService {
     userId: string,
     provider: 'slack' | 'google'
   ): Promise<NormalizedSyncResultSummary> {
+    const collectionEnabled =
+      (await this.repository.isIntegrationCollectionEnabled?.(userId)) ?? true;
+    if (!collectionEnabled) {
+      return { provider, interruptionsCount: 0, calendarBlocksCount: 0 };
+    }
+
     const connection = await this.repository.findConnection(userId, provider);
     if (!connection || connection.status === 'paused' || connection.status === 'disconnected') {
       return { provider, interruptionsCount: 0, calendarBlocksCount: 0 };

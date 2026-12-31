@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
-import axios from 'axios';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Activity, Cpu, Send, Sliders, AlertTriangle, Lock, UserPlus } from 'lucide-react';
 
 import { EventLog, DecisionLog, CriticEvaluationLog } from './types';
+import { apiClient, API_BASE, checkApiHealth, registerUnauthorizedHandler } from './lib/api';
 import { Header } from './components/Header';
 import { DashboardPage } from './pages/DashboardPage';
 import { ContextSimulatorPage } from './pages/ContextSimulatorPage';
@@ -14,11 +14,12 @@ import { MemoryExplorerPage } from './pages/MemoryExplorerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { FocusReportPage } from './pages/FocusReportPage';
 
-const API_BASE = 'http://localhost:3001/api/v1';
-
 export default function App() {
   // Navigation & Authentication state variables
-  const [token, setToken] = useState<string | null>(localStorage.getItem('iiq_token'));
+  const [authenticated, setAuthenticated] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [apiHealthy, setApiHealthy] = useState<boolean | null>(null);
   const [activePage, setActivePage] = useState<
     | 'dashboard'
     | 'report'
@@ -32,24 +33,21 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Authentication Forms state variables
+  // Authentication Forms state variables (never prefill credentials)
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [authEmail, setAuthEmail] = useState('operator@interrupt-iq.com');
-  const [authPassword, setAuthPassword] = useState('Password123!');
-  const [authName, setAuthName] = useState('Simulator Operator');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authName, setAuthName] = useState('');
 
   // Backend fetched entities
   const [context, setContext] = useState<any>(null);
   const [events, setEvents] = useState<EventLog[]>([]);
   const [decisions, setDecisions] = useState<DecisionLog[]>([]);
-  const [feedbacks, setFeedbacks] = useState<any[]>([]);
   const [feedbackStats, setFeedbackStats] = useState<any>(null);
   const [memories, setMemories] = useState<any[]>([]);
 
   // Simulation run metrics
-  const [lastInjectedEvent, setLastInjectedEvent] = useState<EventLog | null>(null);
   const [lastEvaluatedDecision, setLastEvaluatedDecision] = useState<DecisionLog | null>(null);
-  const [lastEpisode, setLastEpisode] = useState<any | null>(null);
   const [lastCritic, setLastCritic] = useState<CriticEvaluationLog | null>(null);
 
   // Simulator Context customizers parameters
@@ -80,28 +78,162 @@ export default function App() {
   const [memorySearch, setMemorySearch] = useState('');
   const [feedbackComment, setFeedbackComment] = useState('');
 
-  // Handle Logins/Registrations
-  const handleAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const clearSessionState = useCallback(() => {
+    setAuthenticated(false);
+    setUserEmail(null);
+    setContext(null);
+    setEvents([]);
+    setDecisions([]);
+    setFeedbackStats(null);
+    setMemories([]);
+    setActivePage('dashboard');
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await apiClient.post('/auth/logout');
+    } catch {
+      // Clear local UI state even if session is already expired
+    }
+    clearSessionState();
+  }, [clearSessionState]);
+
+  useEffect(() => {
+    registerUnauthorizedHandler(() => {
+      clearSessionState();
+      setError('Your session has expired. Please sign in again.');
+    });
+  }, [clearSessionState]);
+
+  // Poll real API health status
+  useEffect(() => {
+    let active = true;
+    const refreshHealth = async () => {
+      const ok = await checkApiHealth();
+      if (active) setApiHealthy(ok);
+    };
+    refreshHealth();
+    const timer = setInterval(refreshHealth, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  // Sync operator dashboard data models from APIs
+  const syncPlatformMetrics = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      try {
+        const ctxRes = await apiClient.get('/context/current');
+        setContext(ctxRes.data.context);
+        if (ctxRes.data.context) {
+          setBattery(ctxRes.data.context.battery);
+          setFocusLevel(ctxRes.data.context.focusLevel || 80);
+          setWorkingMode(ctxRes.data.context.workingMode || 'deep-work');
+          setActivity(ctxRes.data.context.activity);
+          setNetwork(ctxRes.data.context.network);
+          setCurrentTask(ctxRes.data.context.currentTask || '');
+          setCalendarStatus(ctxRes.data.context.calendarStatus || '');
+          setDeviceStatus(ctxRes.data.context.deviceStatus || '');
+          setManualNotes(ctxRes.data.context.manualNotes || '');
+        }
+      } catch (err: any) {
+        if (err.response?.status !== 404) throw err;
+      }
+
+      const eventsRes = await apiClient.get('/events?limit=10');
+      setEvents(eventsRes.data.items);
+
+      const decsRes = await apiClient.get('/decision/history?limit=10');
+      setDecisions(decsRes.data.items);
+
+      try {
+        const feedStatsRes = await apiClient.get('/feedback');
+        setFeedbackStats(feedStatsRes.data.analytics);
+      } catch {
+        // Safe failover
+      }
+
+      const memsRes = await apiClient.post('/memory/retrieve', { limit: 10 });
+      setMemories(memsRes.data.items);
+    } catch (err: any) {
+      if (err.response?.status !== 401) {
+        setError(err.response?.data?.message || err.message || 'Failed to sync platform telemetry');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Check existing HttpOnly cookie session on mount
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .get('/users/me')
+      .then((res) => {
+        if (!active) return;
+        setAuthenticated(true);
+        setUserEmail(res.data?.user?.email || null);
+        return syncPlatformMetrics();
+      })
+      .catch(() => {
+        if (active) setAuthenticated(false);
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [syncPlatformMetrics]);
+
+  // Handle Logins/Registrations
+  const handleAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const trimmedEmail = authEmail.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (authMode === 'register') {
+      if (authName.trim().length === 0) {
+        setError('Operator name is required.');
+        return;
+      }
+      if (authPassword.length < 8) {
+        setError('Password must be at least 8 characters long.');
+        return;
+      }
+    } else if (authPassword.length === 0) {
+      setError('Password is required.');
+      return;
+    }
+
+    setLoading(true);
+    try {
       if (authMode === 'register') {
-        await axios.post(`${API_BASE}/auth/register`, {
-          email: authEmail,
+        const res = await apiClient.post('/auth/register', {
+          email: trimmedEmail,
           password: authPassword,
-          name: authName,
+          name: authName.trim(),
         });
-        setAuthMode('login');
-        setError('Registration successful! Please login.');
+        setAuthenticated(true);
+        setUserEmail(res.data?.user?.email || trimmedEmail);
+        setAuthPassword('');
+        await syncPlatformMetrics();
       } else {
-        const res = await axios.post(`${API_BASE}/auth/login`, {
-          email: authEmail,
+        const res = await apiClient.post('/auth/login', {
+          email: trimmedEmail,
           password: authPassword,
         });
-        const jwtToken = res.data.token;
-        localStorage.setItem('iiq_token', jwtToken);
-        setToken(jwtToken);
+        setAuthenticated(true);
+        setUserEmail(res.data?.user?.email || trimmedEmail);
+        setAuthPassword('');
+        await syncPlatformMetrics();
       }
     } catch (err: any) {
       setError(err.response?.data?.message || err.message || 'Authentication failed');
@@ -110,95 +242,26 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('iiq_token');
-    setToken(null);
-    setActivePage('dashboard');
-  };
-
-  // Sync operator dashboard data models from APIs
-  const syncPlatformMetrics = useCallback(async (jwtToken: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const headers = { Authorization: `Bearer ${jwtToken}` };
-
-      // Load Active Context Snapshot
-      const ctxRes = await axios.get(`${API_BASE}/context/current`, { headers });
-      setContext(ctxRes.data.context);
-      if (ctxRes.data.context) {
-        setBattery(ctxRes.data.context.battery);
-        setFocusLevel(ctxRes.data.context.focusLevel || 80);
-        setWorkingMode(ctxRes.data.context.workingMode || 'deep-work');
-        setActivity(ctxRes.data.context.activity);
-        setNetwork(ctxRes.data.context.network);
-        setCurrentTask(ctxRes.data.context.currentTask || '');
-        setCalendarStatus(ctxRes.data.context.calendarStatus || '');
-        setDeviceStatus(ctxRes.data.context.deviceStatus || '');
-        setManualNotes(ctxRes.data.context.manualNotes || '');
-      }
-
-      // Load Recent Events
-      const eventsRes = await axios.get(`${API_BASE}/events?limit=10`, { headers });
-      setEvents(eventsRes.data.items);
-
-      // Load Decisions history
-      const decsRes = await axios.get(`${API_BASE}/decision/history?limit=10`, { headers });
-      setDecisions(decsRes.data.items);
-
-      // Load Feedback Analytics
-      try {
-        const feedStatsRes = await axios.get(`${API_BASE}/feedback`, { headers });
-        setFeedbackStats(feedStatsRes.data.analytics);
-      } catch {
-        // Safe failover
-      }
-
-      // Load index database memories
-      const memsRes = await axios.post(`${API_BASE}/memory/retrieve`, { limit: 10 }, { headers });
-      setMemories(memsRes.data.items);
-    } catch (err: any) {
-      if (err.response?.status === 401) {
-        handleLogout();
-      } else {
-        setError(err.response?.data?.message || err.message || 'Failed to sync platform telemetry');
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (token) {
-      syncPlatformMetrics(token);
-    }
-  }, [token, syncPlatformMetrics]);
-
   // Update context custom variables snapshot
   const handleUpdateContext = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
+    if (!authenticated) return;
     setLoading(true);
     try {
-      const headers = { Authorization: `Bearer ${token}` };
-      const res = await axios.patch(
-        `${API_BASE}/context/current`,
-        {
-          battery,
-          charging: false,
-          activity,
-          timeOfDay: 'afternoon',
-          visibility: 'visible',
-          network,
-          currentTask,
-          focusLevel,
-          calendarStatus,
-          workingMode,
-          deviceStatus,
-          manualNotes,
-        },
-        { headers }
-      );
+      const res = await apiClient.patch('/context/current', {
+        battery,
+        charging: false,
+        activity,
+        timeOfDay: 'afternoon',
+        visibility: 'visible',
+        network,
+        currentTask,
+        focusLevel,
+        calendarStatus,
+        workingMode,
+        deviceStatus,
+        manualNotes,
+      });
       setContext(res.data.context);
       setError('Context snapshot updated successfully.');
     } catch (err: any) {
@@ -211,74 +274,37 @@ export default function App() {
   // Run full simulation pipelines
   const handleInjectEvent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
+    if (!authenticated) return;
     setLoading(true);
     setError(null);
     try {
-      const headers = { Authorization: `Bearer ${token}` };
-
-      // 1. Post notification
-      const eventRes = await axios.post(
-        `${API_BASE}/events`,
-        {
-          source: eventSource,
-          sender: eventSender,
-          title: eventTitle,
-          body: eventBody,
-          category: eventCategory,
-          priority: eventPriority,
-        },
-        { headers }
-      );
+      const eventRes = await apiClient.post('/events', {
+        source: eventSource,
+        sender: eventSender,
+        title: eventTitle,
+        body: eventBody,
+        category: eventCategory,
+        priority: eventPriority,
+      });
       const event = eventRes.data.event;
-      setLastInjectedEvent(event);
 
-      // 2. Evaluate Decision
-      const decisionRes = await axios.post(
-        `${API_BASE}/decision/evaluate`,
-        { eventId: event.id },
-        { headers }
-      );
+      const decisionRes = await apiClient.post('/decision/evaluate', {
+        eventId: event.id,
+      });
       const decision = decisionRes.data.decision;
       setLastEvaluatedDecision(decision);
 
-      // 3. Index Memory Episode
-      const memRes = await axios.post(
-        `${API_BASE}/memory`,
-        { decisionId: decision.id },
-        { headers }
-      );
-
-      // Fetch matching semantic retrieve database items
-      const retrievalRes = await axios.post(
-        `${API_BASE}/memory/retrieve`,
-        {
-          category: event.category,
-          eventSource: event.source,
-          decisionType: decision.decision,
-          targetConfidence: decision.confidence,
-          limit: 3,
-        },
-        { headers }
-      );
-      setLastEpisode({
-        episode: memRes.data.episode,
-        similar: retrievalRes.data.items,
+      const memRes = await apiClient.post('/memory', {
+        decisionId: decision.id,
       });
 
-      // 4. Run Critic Review
-      const criticRes = await axios.post(
-        `${API_BASE}/critic/evaluate`,
-        {
-          episodeId: memRes.data.episode.id,
-          provider: 'mock',
-        },
-        { headers }
-      );
+      const criticRes = await apiClient.post('/critic/evaluate', {
+        episodeId: memRes.data.episode.id,
+        provider: 'mock',
+      });
       setLastCritic(criticRes.data.evaluation);
 
-      // Sync active states views
-      await syncPlatformMetrics(token);
+      await syncPlatformMetrics();
       setActivePage('injector');
     } catch (err: any) {
       setError(err.response?.data?.message || err.message || 'Simulation pipeline failed');
@@ -292,22 +318,17 @@ export default function App() {
     decisionId: string,
     action: 'ACCEPTED' | 'OVERRIDDEN' | 'DISMISSED'
   ) => {
-    if (!token) return;
+    if (!authenticated) return;
     setLoading(true);
     try {
-      const headers = { Authorization: `Bearer ${token}` };
-      await axios.post(
-        `${API_BASE}/feedback`,
-        {
-          decisionId,
-          userAction: action,
-          comment: feedbackComment || 'Operator simulation feedback override',
-        },
-        { headers }
-      );
+      await apiClient.post('/feedback', {
+        decisionId,
+        userAction: action,
+        comment: feedbackComment || 'Operator simulation feedback override',
+      });
       setFeedbackComment('');
       setError('Feedback override registered successfully.');
-      await syncPlatformMetrics(token);
+      await syncPlatformMetrics();
     } catch (err: any) {
       setError(err.response?.data?.message || err.message || 'Failed to submit feedback');
     } finally {
@@ -315,8 +336,16 @@ export default function App() {
     }
   };
 
+  if (checkingSession) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center">
+        <div className="w-6 h-6 rounded-full border-2 border-violet-500 border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
   // Render Login state screen
-  if (!token) {
+  if (!authenticated) {
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center font-sans relative">
         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-violet-600/10 blur-[120px] pointer-events-none" />
@@ -337,12 +366,15 @@ export default function App() {
               </span>
             </h1>
             <p className="text-xs text-zinc-500 mt-1 uppercase tracking-widest font-bold">
-              Simulator Login & Scaffolding
+              Operator Sign In
             </p>
           </div>
 
           {error && (
-            <div className="mb-4 bg-red-950/60 border border-red-800 text-red-200 text-xs px-4 py-2.5 rounded-xl flex items-center gap-2">
+            <div
+              role="alert"
+              className="mb-4 bg-red-950/60 border border-red-800 text-red-200 text-xs px-4 py-2.5 rounded-xl flex items-center gap-2"
+            >
               <AlertTriangle className="w-4 h-4 text-red-400" />
               <span>{error}</span>
             </div>
@@ -351,38 +383,55 @@ export default function App() {
           <form onSubmit={handleAuth} className="space-y-4">
             {authMode === 'register' && (
               <div>
-                <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">
+                <label
+                  htmlFor="auth-name"
+                  className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1"
+                >
                   Operator Name
                 </label>
                 <input
+                  id="auth-name"
                   type="text"
                   value={authName}
                   onChange={(e) => setAuthName(e.target.value)}
+                  placeholder="Enter your name"
                   className="w-full bg-zinc-800/80 border border-zinc-700/50 rounded-xl px-4 py-2.5 text-xs outline-none text-zinc-100"
                 />
               </div>
             )}
 
             <div>
-              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">
+              <label
+                htmlFor="auth-email"
+                className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1"
+              >
                 Email address
               </label>
               <input
+                id="auth-email"
                 type="email"
                 value={authEmail}
                 onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="you@company.com"
+                autoComplete="email"
                 className="w-full bg-zinc-800/80 border border-zinc-700/50 rounded-xl px-4 py-2.5 text-xs outline-none text-zinc-100"
               />
             </div>
 
             <div>
-              <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">
-                Security Password
+              <label
+                htmlFor="auth-password"
+                className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1"
+              >
+                Password
               </label>
               <input
+                id="auth-password"
                 type="password"
                 value={authPassword}
                 onChange={(e) => setAuthPassword(e.target.value)}
+                placeholder="••••••••"
+                autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
                 className="w-full bg-zinc-800/80 border border-zinc-700/50 rounded-xl px-4 py-2.5 text-xs outline-none text-zinc-100"
               />
             </div>
@@ -392,13 +441,17 @@ export default function App() {
               disabled={loading}
               className="w-full mt-4 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-xs font-bold text-white transition-all hover:scale-[1.02] shadow-lg shadow-violet-500/10"
             >
-              {authMode === 'login' ? 'Authenticate Operator' : 'Register Operator'}
+              {authMode === 'login' ? 'Sign In' : 'Create Account'}
             </button>
           </form>
 
           <div className="mt-6 pt-6 border-t border-zinc-800/80 text-center text-xs">
             <button
-              onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}
+              type="button"
+              onClick={() => {
+                setError(null);
+                setAuthMode(authMode === 'login' ? 'register' : 'login');
+              }}
               className="text-zinc-400 hover:text-violet-400 transition-all font-semibold flex items-center justify-center gap-1.5 mx-auto"
             >
               {authMode === 'login' ? (
@@ -418,7 +471,7 @@ export default function App() {
 
   // Active dashboard view layout
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col font-sans select-none overflow-x-hidden">
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col font-sans overflow-x-hidden">
       <div className="fixed top-0 left-0 w-full h-full pointer-events-none z-0">
         <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] rounded-full bg-violet-900/10 blur-[130px]" />
         <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] rounded-full bg-fuchsia-900/10 blur-[130px]" />
@@ -428,9 +481,10 @@ export default function App() {
         activePage={activePage}
         setActivePage={setActivePage}
         loading={loading}
-        sync={() => syncPlatformMetrics(token)}
+        sync={syncPlatformMetrics}
         handleLogout={handleLogout}
-        token={token}
+        authenticated={authenticated}
+        apiHealthy={apiHealthy}
       />
 
       {error && (
@@ -452,7 +506,6 @@ export default function App() {
       <main className="relative z-10 flex-1 p-6 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Side: Context customizer and quick telemetry */}
         <section className="lg:col-span-4 flex flex-col gap-6">
-          {/* Active Context details panel */}
           <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-3xl p-5 backdrop-blur-sm">
             <h3 className="text-xs font-bold uppercase text-zinc-400 tracking-widest mb-4 flex items-center gap-2">
               <Sliders className="w-4 h-4 text-violet-400" />
@@ -524,7 +577,6 @@ export default function App() {
             )}
           </div>
 
-          {/* Quick simulation runner */}
           <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-3xl p-5 backdrop-blur-sm">
             <h3 className="text-xs font-bold uppercase text-zinc-400 tracking-widest mb-4 flex items-center gap-2">
               <Send className="w-4 h-4 text-fuchsia-400" />
@@ -558,7 +610,7 @@ export default function App() {
 
               <div>
                 <label className="text-[9px] uppercase font-bold tracking-wider text-zinc-500 block mb-1">
-                  Priority & Category
+                  Priority &amp; Category
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <select
@@ -614,7 +666,7 @@ export default function App() {
                 className="w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-xs font-bold text-white transition-all shadow-md shadow-fuchsia-500/10 flex items-center justify-center gap-1.5"
               >
                 <Cpu className="w-4 h-4" />
-                Ingest & Run Simulation
+                Ingest &amp; Run Simulation
               </button>
             </form>
           </div>
@@ -623,7 +675,6 @@ export default function App() {
         {/* Right Side: View Tabs Layout Container */}
         <section className="lg:col-span-8 flex flex-col gap-6 min-h-[500px]">
           <AnimatePresence mode="wait">
-            {/* VIEW: DASHBOARD */}
             {activePage === 'dashboard' && (
               <motion.div
                 key="dashboard"
@@ -641,7 +692,6 @@ export default function App() {
               </motion.div>
             )}
 
-            {/* VIEW: FOCUS REPORT */}
             {activePage === 'report' && (
               <motion.div
                 key="report"
@@ -650,11 +700,10 @@ export default function App() {
                 exit={{ opacity: 0, y: -15 }}
                 transition={{ duration: 0.15 }}
               >
-                <FocusReportPage token={token} apiBase={API_BASE} />
+                <FocusReportPage authenticated={authenticated} />
               </motion.div>
             )}
 
-            {/* VIEW: CONTEXT SIMULATOR */}
             {activePage === 'context' && (
               <motion.div
                 key="context"
@@ -688,7 +737,6 @@ export default function App() {
               </motion.div>
             )}
 
-            {/* VIEW: EVENT INJECTOR / DECISION OUTCOME */}
             {activePage === 'injector' && (
               <motion.div
                 key="injector"
@@ -706,7 +754,6 @@ export default function App() {
               </motion.div>
             )}
 
-            {/* VIEW: DECISION CENTER */}
             {activePage === 'decisions' && (
               <motion.div
                 key="decisions"
@@ -723,7 +770,6 @@ export default function App() {
               </motion.div>
             )}
 
-            {/* VIEW: FEEDBACK CENTER */}
             {activePage === 'feedback' && (
               <motion.div
                 key="feedback"
@@ -741,7 +787,6 @@ export default function App() {
               </motion.div>
             )}
 
-            {/* VIEW: MEMORY EXPLORER */}
             {activePage === 'memory' && (
               <motion.div
                 key="memory"
@@ -758,7 +803,6 @@ export default function App() {
               </motion.div>
             )}
 
-            {/* VIEW: SETTINGS */}
             {activePage === 'settings' && (
               <motion.div
                 key="settings"
@@ -767,7 +811,7 @@ export default function App() {
                 exit={{ opacity: 0, y: -15 }}
                 transition={{ duration: 0.15 }}
               >
-                <SettingsPage token={token} apiBase={API_BASE} />
+                <SettingsPage apiBase={API_BASE} apiHealthy={apiHealthy} userEmail={userEmail} />
               </motion.div>
             )}
           </AnimatePresence>

@@ -15,9 +15,10 @@ model User {
   id            String    @id @default(uuid())
   name          String
   email         String    @unique
-  emailVerified Boolean   @default(false)
-  image         String?
-  createdAt     DateTime  @default(now())
+  emailVerified      Boolean   @default(false)
+  image              String?
+  privacyPreferences Json?
+  createdAt          DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   deletedAt     DateTime? // Soft delete indicator
 

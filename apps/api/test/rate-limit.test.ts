@@ -286,6 +286,19 @@ describe('API Rate Limiting & Abuse Protection', () => {
   describe('HTTP Rate Limiting Integration', () => {
     function setupPrismaMock(fastify: FastifyInstance) {
       fastify.prisma.$executeRaw = async () => 1;
+      fastify.prisma.session.findUnique = vi.fn().mockImplementation(async ({ where }: any) => {
+        return {
+          id: where.id,
+          userId: where.id,
+          expiresAt: new Date(Date.now() + 600_000),
+          user: {
+            id: where.id,
+            email: 'mock@example.com',
+            name: 'Mock User',
+            deletedAt: null,
+          },
+        };
+      });
       fastify.prisma.user.findUnique = vi.fn().mockImplementation(async ({ where }: any) => {
         return {
           id: where.id,
@@ -457,8 +470,16 @@ describe('API Rate Limiting & Abuse Protection', () => {
       await app.ready();
       setupPrismaMock(app);
 
-      const tokenUserA = jwt.sign({ userId: 'user-A', email: 'a@example.com' }, env.JWT_SECRET);
-      const tokenUserB = jwt.sign({ userId: 'user-B', email: 'b@example.com' }, env.JWT_SECRET);
+      const tokenUserA = jwt.sign(
+        { userId: 'user-A', email: 'a@example.com', sid: 'user-A' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
+      );
+      const tokenUserB = jwt.sign(
+        { userId: 'user-B', email: 'b@example.com', sid: 'user-B' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
+      );
 
       // User A request 1
       const resA1 = await app.inject({
@@ -496,8 +517,9 @@ describe('API Rate Limiting & Abuse Protection', () => {
       setupPrismaMock(app);
 
       const tokenUser = jwt.sign(
-        { userId: 'roaming-user', email: 'roam@example.com' },
-        env.JWT_SECRET
+        { userId: 'roaming-user', email: 'roam@example.com', sid: 'roaming-user' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
       );
 
       // From IP 1
@@ -554,8 +576,9 @@ describe('API Rate Limiting & Abuse Protection', () => {
       setupPrismaMock(app);
 
       const token = jwt.sign(
-        { userId: 'events-user', email: 'events@example.com' },
-        env.JWT_SECRET
+        { userId: 'events-user', email: 'events@example.com', sid: 'events-user' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
       );
 
       const res1 = await app.inject({
@@ -599,7 +622,11 @@ describe('API Rate Limiting & Abuse Protection', () => {
       await app.ready();
       setupPrismaMock(app);
 
-      const token = jwt.sign({ userId: 'decision-user', email: 'dec@example.com' }, env.JWT_SECRET);
+      const token = jwt.sign(
+        { userId: 'decision-user', email: 'dec@example.com', sid: 'decision-user' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
+      );
 
       // GET /api/v1/decision/history
       app.prisma.decision.findMany = vi.fn().mockResolvedValue([]) as any;
@@ -633,8 +660,9 @@ describe('API Rate Limiting & Abuse Protection', () => {
       setupPrismaMock(app);
 
       const token = jwt.sign(
-        { userId: 'retrieval-user', email: 'ret@example.com' },
-        env.JWT_SECRET
+        { userId: 'retrieval-user', email: 'ret@example.com', sid: 'retrieval-user' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
       );
 
       // Mock retrieval service
@@ -672,8 +700,9 @@ describe('API Rate Limiting & Abuse Protection', () => {
       setupPrismaMock(app);
 
       const token = jwt.sign(
-        { userId: 'critic-user', email: 'critic@example.com' },
-        env.JWT_SECRET
+        { userId: 'critic-user', email: 'critic@example.com', sid: 'critic-user' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
       );
 
       app.prisma.memoryEpisode = {

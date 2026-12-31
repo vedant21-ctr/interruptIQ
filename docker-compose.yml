@@ -38,7 +38,10 @@ services:
       - '3001:3001'
     environment:
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/interrupt_iq?schema=public
-      - JWT_SECRET=supersecret-interrupt-iq-key-change-in-prod
+      - JWT_SECRET=${JWT_SECRET:-local-docker-compose-jwt-secret-32-chars-min}
+      - TOKEN_ENCRYPTION_KEY=${TOKEN_ENCRYPTION_KEY:-fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost,http://localhost:5173}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost}
       - REDIS_URL=redis://redis:6379
       - NODE_ENV=production
     command: sh -c "prisma migrate deploy --schema=apps/api/prisma/schema.prisma && node apps/api/dist/index.js"

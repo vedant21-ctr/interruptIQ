@@ -4,7 +4,7 @@ import { FastifyInstance } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env';
 
-import { isDatabaseAvailable, requireTestDatabase } from './test-db';
+import { createTestAuthToken, isDatabaseAvailable, requireTestDatabase } from './test-db';
 
 describe('Event Ingestion Engine Integration', () => {
   let app: FastifyInstance;
@@ -30,7 +30,7 @@ describe('Event Ingestion Engine Integration', () => {
     userId = user.id;
 
     // Generate JWT
-    authToken = jwt.sign({ userId: user.id, email: user.email }, env.JWT_SECRET);
+    authToken = await createTestAuthToken(app.prisma, user);
   });
 
   afterAll(async () => {

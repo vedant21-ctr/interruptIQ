@@ -1,4 +1,4 @@
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 RUN apk add --no-cache openssl && npm install -g pnpm@9.15.9
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml tsconfig.json tsconfig.base.json ./
@@ -10,7 +10,7 @@ RUN pnpm --filter @interrupt-iq/shared build \
   && pnpm --filter @interrupt-iq/embedding-engine build \
   && pnpm --filter @interrupt-iq/api build
 
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 RUN apk add --no-cache openssl && npm install -g pnpm@9.15.9 prisma@4.16.2
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./

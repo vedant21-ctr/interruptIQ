@@ -56,7 +56,7 @@ The system consists of the following packages:
 
 **Prerequisites:**
 
-- **Node.js:** `20 LTS` (see `.nvmrc`, `engines.node >= 20.0.0`)
+- **Node.js:** `24 LTS` (see `.nvmrc`, `engines.node >= 24.0.0`)
 - **pnpm:** `9.15.9` (`corepack enable` or `npm install -g pnpm@9.15.9`)
 - **Docker & Docker Compose** (for PostgreSQL 15 and Redis 7)
 

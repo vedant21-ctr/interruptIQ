@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- **Node.js:** `20 LTS` (see `.nvmrc`; `>=20.0.0` supported)
+- **Node.js:** `24 LTS` (see `.nvmrc`; `>=24.0.0` supported)
 - **pnpm:** `9.15.9` (`packageManager` in root `package.json`)
 - **PostgreSQL 15** & **Redis 7** (provided via `docker-compose.yml`)
 

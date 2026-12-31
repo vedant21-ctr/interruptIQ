@@ -6,13 +6,10 @@
 - **Step 2 (Complete):** Foundation recovery — `.nvmrc` (Node 20 LTS), `packageManager` (`pnpm@9.15.9`), recovered all 55 skipped API DB tests on isolated `interrupt_iq_test`, fixed Redis rate-limit test isolation (10/10 passes), added real ESLint + Prettier + `typecheck` + `@vitest/coverage-v8`, repaired `apps/api/Dockerfile` & `apps/web/Dockerfile` & `docker-compose.yml`, rebuilt `.github/workflows/ci.yml`, and replaced machine-specific `README.md` links.
 - **Step 3 (Next):** Execute remaining **P0/P1** security & product-correctness fixes — OAuth state CSRF signing & token encryption, strict prod `JWT_SECRET`, remove raw token from `SettingsPage.tsx`, Focus Report metrics/timezone/sampling fixes, and real-time Slack webhook persistence.
 
-## Phase 1: Core Reliability, Analytics Accuracy & CI/CD
+## Phase 1: Authentication, Security, Privacy & Core Reliability
 
-- Fix Focus Report metrics (empty datasets, overnight gap clipping, timezone-aware working hours, stratified review sampling).
-- Persist and route real-time Slack webhook events into `Event` and shadow evaluation.
-- Replace silent mock fallbacks in AI Critic and Embedding Engine with explicit provider status and honest versioning.
-- Establish real ESLint + Prettier + `tsc -b` + `prisma migrate deploy` + Redis in CI.
-- Refactor `apps/web` (`API_BASE` env config, router, responsive mobile navigation, remove prefilled demo credentials and raw token display).
+- **Security & Privacy Hardening (Complete):** Strict production `validateEnv()`, DB-backed `Session` + Redis revocation + `HttpOnly` cookies, single-use Redis OAuth `state` + PKCE (`S256`) + session cookie binding, AES-256-GCM token encryption + key rotation + idempotent migration, `MemoryService` cross-user oracle fix, raw-body bidirectional Slack webhook verification, `privacyPreferences` API & UI, and frontend token/prefill removal.
+- **Remaining Phase 1 Reliability Items:** Focus Report metrics/timezone/sampling fixes, real-time Slack webhook persistence, and replacing silent mock fallbacks in `CriticService` and `EmbeddingGenerator`.
 
 ## Phase 2: Real AI/ML Intelligence & Attention Replay
 

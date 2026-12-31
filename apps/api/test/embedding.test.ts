@@ -4,7 +4,7 @@ import { FastifyInstance } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env';
 
-import { isDatabaseAvailable, requireTestDatabase } from './test-db';
+import { createTestAuthToken, isDatabaseAvailable, requireTestDatabase } from './test-db';
 
 describe('Embedding Engine and Hybrid Retrieval Integration', () => {
   let app: FastifyInstance;
@@ -31,7 +31,7 @@ describe('Embedding Engine and Hybrid Retrieval Integration', () => {
     userId = user.id;
 
     // Generate JWT
-    authToken = jwt.sign({ userId: user.id, email: user.email }, env.JWT_SECRET);
+    authToken = await createTestAuthToken(app.prisma, user);
 
     // Bootstrap Context Snapshots
     const context = await app.prisma.contextSnapshot.create({

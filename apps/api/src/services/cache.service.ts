@@ -48,8 +48,11 @@ export class CacheService {
 
   // Gracefully close connection to prevent Vitest from hanging
   async disconnect(): Promise<void> {
+    this.isRedisHealthy = false;
     if (this.redis) {
-      await this.redis.quit().catch(() => {});
+      const client = this.redis;
+      this.redis = null;
+      await client.quit().catch(() => {});
     }
   }
 

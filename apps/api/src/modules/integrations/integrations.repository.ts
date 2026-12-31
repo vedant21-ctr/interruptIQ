@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { ConnectionStatusDto } from './integration.interface';
+import { decryptToken, encryptToken } from '../../services/crypto.service';
 
 export class IntegrationsRepository {
   private prisma: PrismaClient;
@@ -18,6 +19,9 @@ export class IntegrationsRepository {
     scopes: string[];
     status?: string;
   }): Promise<any> {
+    const encryptedAccess = encryptToken(data.accessToken);
+    const encryptedRefresh = data.refreshToken ? encryptToken(data.refreshToken) : undefined;
+
     return this.prisma.integrationConnection.upsert({
       where: {
         userId_provider: {
@@ -29,8 +33,8 @@ export class IntegrationsRepository {
         userId: data.userId,
         provider: data.provider,
         providerAccountId: data.providerAccountId || null,
-        accessToken: data.accessToken,
-        refreshToken: data.refreshToken || null,
+        accessToken: encryptedAccess,
+        refreshToken: encryptedRefresh || null,
         expiresAt: data.expiresAt || null,
         scopes: data.scopes,
         status: data.status || 'connected',
@@ -38,8 +42,8 @@ export class IntegrationsRepository {
       },
       update: {
         providerAccountId: data.providerAccountId || undefined,
-        accessToken: data.accessToken,
-        refreshToken: data.refreshToken || undefined,
+        accessToken: encryptedAccess,
+        refreshToken: encryptedRefresh,
         expiresAt: data.expiresAt || undefined,
         scopes: data.scopes,
         status: data.status || 'connected',
@@ -50,7 +54,7 @@ export class IntegrationsRepository {
   }
 
   async findConnection(userId: string, provider: 'slack' | 'google'): Promise<any> {
-    return this.prisma.integrationConnection.findUnique({
+    const conn = await this.prisma.integrationConnection.findUnique({
       where: {
         userId_provider: {
           userId,
@@ -58,6 +62,13 @@ export class IntegrationsRepository {
         },
       },
     });
+    if (!conn) return null;
+
+    return {
+      ...conn,
+      accessToken: conn.accessToken ? decryptToken(conn.accessToken) : null,
+      refreshToken: conn.refreshToken ? decryptToken(conn.refreshToken) : null,
+    };
   }
 
   async findAllConnections(userId: string): Promise<ConnectionStatusDto[]> {
@@ -198,5 +209,17 @@ export class IntegrationsRepository {
       where,
       orderBy: { startAt: 'asc' },
     });
+  }
+
+  async isIntegrationCollectionEnabled(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { privacyPreferences: true },
+    });
+    const prefs = user?.privacyPreferences as Record<string, unknown> | null | undefined;
+    if (prefs && typeof prefs.integrationCollectionEnabled === 'boolean') {
+      return prefs.integrationCollectionEnabled;
+    }
+    return true;
   }
 }

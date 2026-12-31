@@ -1,7 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import axios from 'axios';
-
-const API_BASE = 'http://localhost:3001/api/v1';
+import { apiClient, API_BASE } from '../lib/api';
 
 export interface LogEntry {
   id: string;
@@ -63,7 +61,7 @@ export interface CriticEvaluationLog {
 }
 
 export function useRealtimeData() {
-  const [token, setToken] = useState<string | null>(localStorage.getItem('iiq_token'));
+  const [authenticated, setAuthenticated] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -80,88 +78,38 @@ export function useRealtimeData() {
   const [simMemory, setSimMemory] = useState<any | null>(null);
   const [simCritic, setSimCritic] = useState<CriticEvaluationLog | null>(null);
 
-  // Authenticate user idempotently (register or login default simulator user)
-  const authenticateUser = useCallback(async () => {
-    try {
-      const email = 'simulator-operator@interrupt-iq.com';
-      const password = 'Password123!';
-
-      try {
-        // Try login first
-        const res = await axios.post(`${API_BASE}/auth/login`, { email, password });
-        const jwtToken = res.data.token;
-        localStorage.setItem('iiq_token', jwtToken);
-        setToken(jwtToken);
-        return jwtToken;
-      } catch (err: any) {
-        // If login fails (user does not exist), register first
-        if (err.response?.status === 401 || err.response?.status === 404) {
-          await axios.post(`${API_BASE}/auth/register`, {
-            email,
-            password,
-            name: 'Simulator Operator',
-          });
-          // Retrieve token on successful registration
-          const res = await axios.post(`${API_BASE}/auth/login`, { email, password });
-          const jwtToken = res.data.token;
-          localStorage.setItem('iiq_token', jwtToken);
-          setToken(jwtToken);
-          return jwtToken;
-        }
-        throw err;
-      }
-    } catch (err: any) {
-      setError(err.message || 'Authentication failed');
-      return null;
-    }
-  }, []);
-
-  // Fetch all recent data
-  const fetchData = useCallback(async (jwtToken: string) => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const headers = { Authorization: `Bearer ${jwtToken}` };
+      await apiClient.get('/users/me');
+      setAuthenticated(true);
 
-      // Load context
-      const ctxRes = await axios.get(`${API_BASE}/context/current`, { headers });
+      const ctxRes = await apiClient.get('/context/current');
       setContext(ctxRes.data.context);
 
-      // Load events
-      const eventsRes = await axios.get(`${API_BASE}/events?limit=5`, { headers });
+      const eventsRes = await apiClient.get('/events?limit=5');
       setEvents(eventsRes.data.items);
 
-      // Load decisions
-      const decsRes = await axios.get(`${API_BASE}/decision/history?limit=5`, { headers });
+      const decsRes = await apiClient.get('/decision/history?limit=5');
       setDecisions(decsRes.data.items);
 
-      // Load memory episodes
-      const memsRes = await axios.post(`${API_BASE}/memory/retrieve`, { limit: 5 }, { headers });
+      const memsRes = await apiClient.post('/memory/retrieve', { limit: 5 });
       setMemories(memsRes.data.items);
 
-      // Load critic reports
-      const criticsRes = await axios.get(`${API_BASE}/critic/history?limit=5`, { headers });
+      const criticsRes = await apiClient.get('/critic/history?limit=5');
       setCritics(criticsRes.data.items);
     } catch (err: any) {
+      setAuthenticated(false);
       setError(err.response?.data?.message || err.message || 'Failed to sync platform metrics');
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // Sync state on mount
   useEffect(() => {
-    async function init() {
-      let activeToken = token;
-      if (!activeToken) {
-        activeToken = await authenticateUser();
-      }
-      if (activeToken) {
-        await fetchData(activeToken);
-      }
-    }
-    init();
-  }, [token, authenticateUser, fetchData]);
+    fetchData();
+  }, [fetchData]);
 
   // Update context snapshot signals
   const updateContext = async (signals: {
@@ -171,24 +119,19 @@ export function useRealtimeData() {
     focusLevel: number;
     network: string;
   }) => {
-    if (!token) return;
+    if (!authenticated) return;
     setError(null);
     try {
-      const headers = { Authorization: `Bearer ${token}` };
-      const res = await axios.patch(
-        `${API_BASE}/context/current`,
-        {
-          battery: signals.battery,
-          charging: false,
-          activity: signals.activity,
-          timeOfDay: 'afternoon',
-          visibility: 'visible',
-          network: signals.network,
-          focusLevel: signals.focusLevel,
-          workingMode: signals.workingMode,
-        },
-        { headers }
-      );
+      const res = await apiClient.patch('/context/current', {
+        battery: signals.battery,
+        charging: false,
+        activity: signals.activity,
+        timeOfDay: 'afternoon',
+        visibility: 'visible',
+        network: signals.network,
+        focusLevel: signals.focusLevel,
+        workingMode: signals.workingMode,
+      });
       setContext(res.data.context);
       return res.data.context;
     } catch (err: any) {
@@ -205,64 +148,44 @@ export function useRealtimeData() {
     category: string;
     priority: string;
   }) => {
-    if (!token) return;
+    if (!authenticated) return;
     setLoading(true);
     setError(null);
     try {
-      const headers = { Authorization: `Bearer ${token}` };
-
-      // 1. Ingest Event
-      const eventRes = await axios.post(`${API_BASE}/events`, eventParams, { headers });
+      const eventRes = await apiClient.post('/events', eventParams);
       const ingestedEvent = eventRes.data.event;
       setSimEvent(ingestedEvent);
 
-      // 2. Evaluate Decision
-      const decisionRes = await axios.post(
-        `${API_BASE}/decision/evaluate`,
-        { eventId: ingestedEvent.id },
-        { headers }
-      );
+      const decisionRes = await apiClient.post('/decision/evaluate', {
+        eventId: ingestedEvent.id,
+      });
       const evaluatedDecision = decisionRes.data.decision;
       setSimDecision(evaluatedDecision);
 
-      // 3. Index Memory Episode (creates semantic retrieval embeddings)
-      const memoryRes = await axios.post(
-        `${API_BASE}/memory`,
-        { decisionId: evaluatedDecision.id },
-        { headers }
-      );
+      const memoryRes = await apiClient.post('/memory', {
+        decisionId: evaluatedDecision.id,
+      });
       const memoryEpisode = memoryRes.data.episode;
 
-      // Load semantic similar matches for viewer
-      const retrievalRes = await axios.post(
-        `${API_BASE}/memory/retrieve`,
-        {
-          category: ingestedEvent.category,
-          eventSource: ingestedEvent.source,
-          decisionType: evaluatedDecision.decision,
-          targetConfidence: evaluatedDecision.confidence,
-          limit: 3,
-        },
-        { headers }
-      );
+      const retrievalRes = await apiClient.post('/memory/retrieve', {
+        category: ingestedEvent.category,
+        eventSource: ingestedEvent.source,
+        decisionType: evaluatedDecision.decision,
+        targetConfidence: evaluatedDecision.confidence,
+        limit: 3,
+      });
       setSimMemory({
         episode: memoryEpisode,
         similar: retrievalRes.data.items,
       });
 
-      // 4. Trigger LLM Critic Evaluation report
-      const criticRes = await axios.post(
-        `${API_BASE}/critic/evaluate`,
-        {
-          episodeId: memoryEpisode.id,
-          provider: 'mock',
-        },
-        { headers }
-      );
+      const criticRes = await apiClient.post('/critic/evaluate', {
+        episodeId: memoryEpisode.id,
+        provider: 'mock',
+      });
       setSimCritic(criticRes.data.evaluation);
 
-      // Reload global list views
-      await fetchData(token);
+      await fetchData();
     } catch (err: any) {
       setError(err.response?.data?.message || err.message || 'Simulation pipeline failed');
     } finally {
@@ -271,7 +194,8 @@ export function useRealtimeData() {
   };
 
   return {
-    token,
+    apiBase: API_BASE,
+    authenticated,
     loading,
     error,
     context,
@@ -285,6 +209,6 @@ export function useRealtimeData() {
     simCritic,
     updateContext,
     triggerSimulation,
-    sync: () => token && fetchData(token),
+    sync: () => authenticated && fetchData(),
   };
 }

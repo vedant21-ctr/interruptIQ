@@ -6,17 +6,23 @@ interface HeaderProps {
   loading: boolean;
   sync: () => void;
   handleLogout: () => void;
-  token: string | null;
+  authenticated: boolean;
+  apiHealthy: boolean | null;
 }
 
 export function Header({
   activePage,
   setActivePage,
   loading,
-  sync,
   handleLogout,
-  token,
+  authenticated,
+  apiHealthy,
 }: HeaderProps) {
+  const statusLabel =
+    apiHealthy === null ? 'Host: Checking...' : apiHealthy ? 'Host: Online' : 'Host: Unreachable';
+  const dotColor =
+    apiHealthy === null ? 'bg-amber-400' : apiHealthy ? 'bg-emerald-500' : 'bg-rose-500';
+
   return (
     <header className="relative z-10 bg-zinc-950/80 border-b border-zinc-800/80 px-6 py-4 flex items-center justify-between backdrop-blur-md">
       <div className="flex items-center gap-3">
@@ -66,14 +72,17 @@ export function Header({
       <div className="flex items-center gap-3">
         {loading && <div className="w-2 h-2 rounded-full bg-violet-500 animate-ping" />}
         <span className="relative flex h-2.5 w-2.5">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          {apiHealthy && (
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          )}
+          <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${dotColor}`}></span>
         </span>
-        <span className="text-[11px] font-bold text-zinc-400">Host: Online</span>
+        <span className="text-[11px] font-bold text-zinc-400">{statusLabel}</span>
 
-        {token && (
+        {authenticated && (
           <button
             onClick={handleLogout}
+            aria-label="Log out"
             className="p-2 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-all border border-transparent hover:border-zinc-700"
           >
             <LogOut className="w-4 h-4" />

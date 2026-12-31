@@ -29,8 +29,12 @@ export interface NormalizedSyncResult {
 
 export interface IntegrationAdapter {
   providerId: 'slack' | 'google';
-  getAuthorizationUrl(userId: string, state: string): string;
-  exchangeAuthorizationCode(code: string, redirectUri?: string): Promise<OAuthTokens>;
+  getAuthorizationUrl(userId: string, state: string, codeChallenge?: string): string;
+  exchangeAuthorizationCode(
+    code: string,
+    redirectUri?: string,
+    codeVerifier?: string
+  ): Promise<OAuthTokens>;
   refreshAccessToken(refreshToken: string): Promise<OAuthTokens>;
   revokeConnection(accessToken: string): Promise<boolean>;
   fetchHistoricalData(

@@ -8,10 +8,12 @@ const testDatabaseUrl =
 
 process.env.DATABASE_URL = testDatabaseUrl;
 process.env.NODE_ENV = 'test';
+process.env.ALLOW_MOCK_INTEGRATIONS = process.env.ALLOW_MOCK_INTEGRATIONS || 'true';
 
 export default defineConfig({
   test: {
     environment: 'node',
+    setupFiles: ['./test/setup.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary', 'lcov'],

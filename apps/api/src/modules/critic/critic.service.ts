@@ -3,8 +3,9 @@ import { CriticRepository } from './critic.repository';
 import { PromptBuilder } from './prompt-builder';
 import { MockProvider, OpenAIProvider, OllamaProvider, CriticProvider } from './critic.providers';
 import { MemoryRetriever } from '../retrieval/memory-retriever';
-import { NotFoundError } from '../../errors/app-error';
-import { CriticEvaluationResponseDto, CriticSuggestedRuleChangeDto } from './critic.dto';
+import { NotFoundError, BadRequestError } from '../../errors/app-error';
+import { CriticEvaluationResponseDto } from './critic.dto';
+import { normalizePrivacyPreferences } from '../privacy/privacy.routes';
 
 export class CriticService {
   private repository: CriticRepository;
@@ -62,6 +63,19 @@ export class CriticService {
       feedbackHistory: episode.decision?.feedbacks || [],
       similarEpisodes,
     });
+
+    // Check user privacy preferences for AI processing
+    const userRecord = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { privacyPreferences: true },
+    });
+    const prefs = normalizePrivacyPreferences(userRecord?.privacyPreferences);
+    if (prefs.analysisPaused) {
+      throw new BadRequestError('Analysis is paused by your privacy preferences');
+    }
+    if (!prefs.aiProcessingEnabled && providerType !== 'mock') {
+      throw new BadRequestError('External AI processing is disabled by your privacy preferences');
+    }
 
     // 4. Select Provider
     let provider: CriticProvider;

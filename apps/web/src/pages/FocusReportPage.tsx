@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import axios from 'axios';
+import { useState, useEffect, useCallback } from 'react';
+import { apiClient } from '../lib/api';
 import {
   BarChart3,
   Calendar,
@@ -13,19 +13,15 @@ import {
   XCircle,
 } from 'lucide-react';
 
-const API_BASE = 'http://localhost:3001/api/v1';
-
 interface FocusReportPageProps {
-  token: string | null;
-  apiBase?: string;
+  authenticated?: boolean;
   report?: any | null;
   onRefreshReport?: () => void;
   loading?: boolean;
 }
 
 export function FocusReportPage({
-  token,
-  apiBase = API_BASE,
+  authenticated = true,
   report: initialReport,
   onRefreshReport: externalRefresh,
   loading: externalLoading = false,
@@ -40,24 +36,18 @@ export function FocusReportPage({
   const report = initialReport ?? internalReport;
   const loading = externalLoading || internalLoading;
 
-  const fetchReport = async () => {
-    if (!token) return;
+  const fetchReport = useCallback(async () => {
+    if (!authenticated) return;
     setInternalLoading(true);
     try {
-      const res = await axios.post(
-        `${apiBase}/focus-report/generate`,
-        {},
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
+      const res = await apiClient.post('/focus-report/generate', {});
       setInternalReport(res.data.report);
-    } catch (err) {
-      console.error('Failed to generate Focus Report:', err);
+    } catch {
+      // Handled by apiClient interceptor or empty state
     } finally {
       setInternalLoading(false);
     }
-  };
+  }, [authenticated]);
 
   const handleRefresh = () => {
     if (externalRefresh) {
@@ -71,39 +61,33 @@ export function FocusReportPage({
     interruptionId: string,
     verdict: 'AGREE' | 'UNSURE' | 'DISAGREE'
   ) => {
-    if (!token || !report) return;
+    if (!authenticated || !report) return;
 
     setSubmittingReviewId(interruptionId);
     try {
-      await axios.post(
-        `${apiBase}/focus-report/reviews`,
-        {
-          reportId: report.id,
-          interruptionId,
-          verdict,
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
+      await apiClient.post('/focus-report/reviews', {
+        reportId: report.id,
+        interruptionId,
+        verdict,
+      });
 
       // Update local review state
       setUserReviews((prev) => ({
         ...prev,
         [interruptionId]: verdict,
       }));
-    } catch (err: any) {
-      console.error('Failed to submit decision review:', err);
+    } catch {
+      // Handled by apiClient interceptor
     } finally {
       setSubmittingReviewId(null);
     }
   };
 
   useEffect(() => {
-    if (!report && token && !loading) {
+    if (!report && authenticated && !loading) {
       fetchReport();
     }
-  }, [token]);
+  }, [authenticated, report, loading, fetchReport]);
 
   if (loading && !report) {
     return (
