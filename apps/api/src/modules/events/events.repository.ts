@@ -21,7 +21,19 @@ export class EventRepository {
   }
 
   async findManyByUserId(userId: string, query: EventQueryDto) {
-    const { page, limit, source, category, priority, title, sender } = query;
+    const {
+      page,
+      limit,
+      source,
+      category,
+      priority,
+      decision,
+      startAt,
+      endAt,
+      title,
+      sender,
+      search,
+    } = query;
     const skip = (page - 1) * limit;
     const take = limit;
 
@@ -37,18 +49,35 @@ export class EventRepository {
     if (priority) {
       where.priority = priority;
     }
-
-    // Searching
-    if (title) {
-      where.title = { contains: title, mode: 'insensitive' };
+    if (decision) {
+      where.decision = { is: { decision } };
     }
-    if (sender) {
-      where.sender = { contains: sender, mode: 'insensitive' };
+    if (startAt || endAt) {
+      where.timestamp = {};
+      if (startAt) where.timestamp.gte = new Date(startAt);
+      if (endAt) where.timestamp.lte = new Date(endAt);
+    }
+
+    // Searching over authorized metadata (title, sender, body summary)
+    if (search) {
+      where.OR = [
+        { title: { contains: search, mode: 'insensitive' } },
+        { sender: { contains: search, mode: 'insensitive' } },
+        { body: { contains: search, mode: 'insensitive' } },
+      ];
+    } else {
+      if (title) {
+        where.title = { contains: title, mode: 'insensitive' };
+      }
+      if (sender) {
+        where.sender = { contains: sender, mode: 'insensitive' };
+      }
     }
 
     const items = await this.prisma.event.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      include: { decision: true },
+      orderBy: { timestamp: 'desc' },
       skip,
       take,
     });

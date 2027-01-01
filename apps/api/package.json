@@ -23,7 +23,7 @@
     "@interrupt-iq/ai-core": "workspace:*",
     "@interrupt-iq/embedding-engine": "workspace:*",
     "@interrupt-iq/shared": "workspace:*",
-    "@prisma/client": "^4.16.2",
+    "@prisma/client": "^5.22.0",
     "bcryptjs": "^2.4.3",
     "bullmq": "^5.30.0",
     "dotenv": "^16.4.5",
@@ -39,7 +39,7 @@
     "@types/jsonwebtoken": "^9.0.6",
     "@types/node": "^20.11.24",
     "pino-pretty": "^10.3.1",
-    "prisma": "^4.16.2",
+    "prisma": "^5.22.0",
     "tsx": "^4.7.1",
     "typescript": "^5.3.3",
     "vitest": "^3.2.4"

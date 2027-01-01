@@ -21,7 +21,7 @@
 - **Real Slack & Google Calendar Pipeline (Complete, Live Verification Pending):** Upgraded to Fastify v5 (`5.12.10`), added `IntegrationConnection` & `Event.providerEventId` deduplication migration, built `IntegrationsPage.tsx` and `FocusReport` `dataAvailability`, implemented BullMQ background worker (`apps/api/src/worker.ts`), completed durable Slack webhook ingestion + `conversations.history` partial-sync recovery, and implemented Google Calendar `syncToken` incremental sync + `410 Gone` recovery.
 - **Upcoming:** Live Slack/Google OAuth verification with real credentials, **GitHub**, **Gmail**, **VS Code**, and **Linear** adapters, neural embeddings + multilingual NLP, interactive Attention Replay UI, and natural-language automation policies.
 
-## Phase 4: Production Readiness, Scale & Observability
+## Phase 4: Frontend Architecture & UI/UX Redesign
 
-- Add Playwright E2E, accessibility (`axe`), visual regression, and AI evaluation regression suites.
-- Implement OpenTelemetry metrics/tracing, structured error alerting, staging/production CD pipelines, and rollback automation.
+- **Authenticated SaaS Application (Complete):** Upgraded to Vite 6 & Vitest 3 (0 critical advisories), added `FocusSession` DB model & `/api/v1/focus-sessions`, refactored `apps/web` to React Router v7 + TanStack Query v5 + Dark/Light design tokens, built `AppShell` + `Cmd/Ctrl+K` Command Palette, and implemented Auth, Onboarding, Overview, Unified Inbox, Focus Workspace, Timeline, Insights, Attention Replay, Policies, Integrations, and Settings & Privacy Center.
+- **Upcoming:** Live Slack/Google OAuth verification with real credentials, **GitHub**, **Gmail**, **VS Code**, and **Linear** adapters, neural embeddings + multilingual NLP, natural-language automation policies, and public product landing page.

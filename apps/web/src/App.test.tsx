@@ -32,8 +32,8 @@ describe('Frontend Security & Settings Controls', () => {
   it('should render login form without prefilled credentials', async () => {
     render(<App />);
 
-    const emailInput = await screen.findByLabelText(/Email address/i);
-    const passwordInput = screen.getByLabelText(/Password/i);
+    const emailInput = await screen.findByLabelText(/Work email/i);
+    const passwordInput = screen.getByLabelText(/^Password$/i);
 
     expect(emailInput).toHaveValue('');
     expect(passwordInput).toHaveValue('');

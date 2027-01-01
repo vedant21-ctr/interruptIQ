@@ -594,7 +594,10 @@ export class IntegrationsService {
     } catch (err) {
       // Release Redis delivery deduplication key so Slack/BullMQ retry can recover partial fan-out failures
       if (dedupKey) {
-        await cacheService.getRedisClient()?.del(dedupKey).catch(() => {});
+        await cacheService
+          .getRedisClient()
+          ?.del(dedupKey)
+          .catch(() => {});
       }
       throw err;
     }

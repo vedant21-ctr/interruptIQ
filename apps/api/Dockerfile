@@ -1,6 +1,7 @@
-FROM node:24-alpine AS builder
+FROM node:24-slim AS builder
 WORKDIR /app
-RUN apk add --no-cache openssl && npm install -g pnpm@9.15.9
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/* \
+  && npm install -g pnpm@9.15.9
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml tsconfig.json tsconfig.base.json ./
 COPY packages/ ./packages/
 COPY apps/api/ ./apps/api/
@@ -10,9 +11,10 @@ RUN pnpm --filter @interrupt-iq/shared build \
   && pnpm --filter @interrupt-iq/embedding-engine build \
   && pnpm --filter @interrupt-iq/api build
 
-FROM node:24-alpine AS runner
+FROM node:24-slim AS runner
 WORKDIR /app
-RUN apk add --no-cache openssl && npm install -g pnpm@9.15.9 prisma@4.16.2
+RUN apt-get update && apt-get install -y --no-install-recommends openssl wget ca-certificates && rm -rf /var/lib/apt/lists/* \
+  && npm install -g pnpm@9.15.9 prisma@5.22.0
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY packages/shared/package.json ./packages/shared/package.json
 COPY packages/ai-core/package.json ./packages/ai-core/package.json

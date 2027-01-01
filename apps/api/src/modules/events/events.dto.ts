@@ -17,10 +17,14 @@ export const EventQuerySchema = z.object({
   source: z.string().optional(),
   category: z.string().optional(),
   priority: z.string().optional(),
+  decision: z.string().optional(),
+  startAt: z.string().optional(),
+  endAt: z.string().optional(),
 
   // Searching
   title: z.string().optional(),
   sender: z.string().optional(),
+  search: z.string().optional(),
 
   // Pagination
   page: z.preprocess((val) => parseInt(val as string, 10), z.number().int().min(1)).default(1),

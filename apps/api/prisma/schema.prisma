@@ -36,6 +36,7 @@ model User {
   integrationConnections IntegrationConnection[]
   calendarBlocks         CalendarBlock[]
   focusReportReviews     FocusReportReview[]
+  focusSessions          FocusSession[]
 
   @@index([email])
 }
@@ -369,6 +370,23 @@ model FocusReportReview {
 
   @@unique([userId, interruptionId, policyVersion])
   @@index([userId, reportId])
+}
+
+model FocusSession {
+  id             String    @id @default(uuid())
+  userId         String
+  label          String    @default("Deep Focus")
+  plannedMinutes Int
+  startedAt      DateTime  @default(now())
+  plannedEndAt   DateTime
+  endedAt        DateTime?
+  status         String    @default("ACTIVE") // ACTIVE | COMPLETED | CANCELLED
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, startedAt])
 }
 
 
