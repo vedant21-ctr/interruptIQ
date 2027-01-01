@@ -92,22 +92,6 @@ jobs:
       - name: Run unit and integration tests with coverage
         run: pnpm run test:coverage
 
-      - name: Install Playwright Chromium for UI E2E
-        run: pnpm --filter @interrupt-iq/web exec playwright install chromium --with-deps
-
-      - name: Run Playwright E2E & Axe accessibility tests
-        run: pnpm --filter @interrupt-iq/web test:e2e
-        continue-on-error: false
-        if: env.CI_RUN_E2E == 'true'
-
-      - name: Upload Playwright artifacts on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-artifacts
-          path: apps/web/test-results
-          retention-days: 7
-
       - name: Upload coverage artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -118,6 +102,64 @@ jobs:
             apps/api/coverage
             apps/web/coverage
           retention-days: 14
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: quality-and-tests
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9.15.9
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Start isolated local stack (Postgres, Redis, Mailpit, API, Worker, Web)
+        env:
+          ALLOW_MOCK_INTEGRATIONS: 'true'
+          JWT_SECRET: ci-e2e-jwt-secret-key-do-not-use-in-prod
+          TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3001/ready >/dev/null && curl -sf http://localhost:80/ >/dev/null && curl -sf http://localhost:8025/ >/dev/null; then
+              echo "Stack is healthy"
+              exit 0
+            fi
+            sleep 3
+          done
+          docker compose logs
+          exit 1
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @interrupt-iq/web exec playwright install chromium --with-deps
+
+      - name: Run Playwright E2E & Axe accessibility tests
+        run: pnpm --filter @interrupt-iq/web test:e2e
+        continue-on-error: false
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: apps/web/test-results
+          retention-days: 7
+
+      - name: Tear down Docker stack
+        if: always()
+        run: docker compose down -v
 
   dependency-review:
     if: github.event_name == 'pull_request'
