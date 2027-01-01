@@ -1,12 +1,16 @@
 import { EventRepository } from './events.repository';
 import { CreateEventDto, EventQueryDto, EventResponseDto } from './events.dto';
 import { NotFoundError } from '../../errors/app-error';
+import { aiIntelligenceService } from '../../services/ai-intelligence.service';
+import { PrismaClient } from '@prisma/client';
 
 export class EventService {
   private repository: EventRepository;
+  private prisma?: PrismaClient;
 
-  constructor(repository: EventRepository) {
+  constructor(repository: EventRepository, prisma?: PrismaClient) {
     this.repository = repository;
+    this.prisma = prisma;
   }
 
   private mapToResponseDto(event: any): EventResponseDto {
@@ -22,6 +26,11 @@ export class EventService {
       status: event.status,
       payload: (event.payload as Record<string, any>) || null,
       metadata: (event.metadata as Record<string, any>) || null,
+      decision: (event.decision as Record<string, any>) || null,
+      aiClassification: (event.aiClassification as Record<string, any>) || null,
+      embeddingVersion: event.embeddingVersion || null,
+      clusterId: event.clusterId || null,
+      cluster: (event.cluster as Record<string, any>) || null,
       timestamp: event.timestamp.toISOString(),
       createdAt: event.createdAt.toISOString(),
     };
@@ -29,6 +38,26 @@ export class EventService {
 
   async createEvent(userId: string, data: CreateEventDto): Promise<EventResponseDto> {
     const created = await this.repository.create(userId, data);
+    if (this.prisma) {
+      try {
+        const enriched = await aiIntelligenceService.enrichAndClusterEvent(this.prisma, {
+          id: created.id,
+          userId,
+          source: created.source,
+          sender: created.sender,
+          title: created.title,
+          body: created.body,
+          metadata: (created.metadata as Record<string, any>) || null,
+        });
+        return this.mapToResponseDto({
+          ...created,
+          aiClassification: enriched.classification,
+          clusterId: enriched.clusterId,
+        });
+      } catch {
+        // Never fail event ingestion if model is unavailable
+      }
+    }
     return this.mapToResponseDto(created);
   }
 

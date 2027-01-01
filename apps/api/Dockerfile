@@ -27,11 +27,12 @@ COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder /app/packages/ai-core/dist ./packages/ai-core/dist
 COPY --from=builder /app/packages/embedding-engine/dist ./packages/embedding-engine/dist
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
-RUN chown -R node:node /app
+RUN mkdir -p /app/.hf-cache && chown -R node:node /app
 
 USER node
 ENV PORT=3001
 ENV NODE_ENV=production
+ENV HF_HOME=/app/.hf-cache
 EXPOSE 3001
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \

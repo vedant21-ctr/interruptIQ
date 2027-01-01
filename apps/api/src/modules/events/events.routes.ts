@@ -4,13 +4,14 @@ import { EventRepository } from './events.repository';
 import { EventService } from './events.service';
 import { CreateEventSchema, EventQuerySchema } from './events.dto';
 import { BadRequestError } from '../../errors/app-error';
+import { aiIntelligenceService } from '../../services/ai-intelligence.service';
 
 export async function eventsRoutes(fastify: FastifyInstance) {
   // Protect all event routes before schema validation
   fastify.addHook('preValidation', authenticate);
 
   const repository = new EventRepository(fastify.prisma);
-  const service = new EventService(repository);
+  const service = new EventService(repository, fastify.prisma);
 
   // POST /api/v1/events
   fastify.post(
@@ -62,6 +63,9 @@ export async function eventsRoutes(fastify: FastifyInstance) {
                   status: { type: 'string' },
                   payload: { type: 'object', additionalProperties: true, nullable: true },
                   metadata: { type: 'object', additionalProperties: true, nullable: true },
+                  aiClassification: { type: 'object', additionalProperties: true, nullable: true },
+                  embeddingVersion: { type: 'string', nullable: true },
+                  clusterId: { type: 'string', nullable: true },
                   timestamp: { type: 'string' },
                   createdAt: { type: 'string' },
                 },
@@ -131,6 +135,14 @@ export async function eventsRoutes(fastify: FastifyInstance) {
                     payload: { type: 'object', additionalProperties: true, nullable: true },
                     metadata: { type: 'object', additionalProperties: true, nullable: true },
                     decision: { type: 'object', additionalProperties: true, nullable: true },
+                    aiClassification: {
+                      type: 'object',
+                      additionalProperties: true,
+                      nullable: true,
+                    },
+                    embeddingVersion: { type: 'string', nullable: true },
+                    clusterId: { type: 'string', nullable: true },
+                    cluster: { type: 'object', additionalProperties: true, nullable: true },
                     timestamp: { type: 'string' },
                     createdAt: { type: 'string' },
                   },
@@ -157,6 +169,23 @@ export async function eventsRoutes(fastify: FastifyInstance) {
       });
     }
   );
+
+  // GET /api/v1/events/ai-status - Real ONNX model runtime status
+  fastify.get('/ai-status', async (_request, reply) => {
+    return reply.status(200).send({
+      success: true,
+      model: aiIntelligenceService.getModelStatus(),
+    });
+  });
+
+  // GET /api/v1/events/clusters - User-isolated semantic notification clusters
+  fastify.get('/clusters', async (request, reply) => {
+    const clusters = await aiIntelligenceService.getUserClusters(fastify.prisma, request.user.id);
+    return reply.status(200).send({
+      success: true,
+      clusters,
+    });
+  });
 
   // GET /api/v1/events/:id
   fastify.get(
@@ -192,6 +221,9 @@ export async function eventsRoutes(fastify: FastifyInstance) {
                   status: { type: 'string' },
                   payload: { type: 'object', additionalProperties: true, nullable: true },
                   metadata: { type: 'object', additionalProperties: true, nullable: true },
+                  aiClassification: { type: 'object', additionalProperties: true, nullable: true },
+                  embeddingVersion: { type: 'string', nullable: true },
+                  clusterId: { type: 'string', nullable: true },
                   timestamp: { type: 'string' },
                   createdAt: { type: 'string' },
                 },

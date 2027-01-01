@@ -10,6 +10,7 @@ import {
 } from '@interrupt-iq/shared';
 import { ConnectionStatusDto } from './integration.interface';
 import { decryptToken, encryptToken } from '../../services/crypto.service';
+import { aiIntelligenceService } from '../../services/ai-intelligence.service';
 
 export class IntegrationsRepository {
   private prisma: PrismaClient;
@@ -451,7 +452,51 @@ export class IntegrationsRepository {
     }));
 
     const focusInference = inferFocusStateWithReason(mappedBlocks, null, item.receivedAt, settings);
-    const shadowDecision = evaluateShadowPolicy(item, focusInference.state, settings);
+
+    let enrichedItem = item;
+    try {
+      const enriched = await aiIntelligenceService.enrichAndClusterEvent(this.prisma, {
+        id: event.id,
+        userId: item.userId,
+        source,
+        sender: item.senderId,
+        title,
+        body,
+        metadata: (event.metadata as Record<string, any>) || null,
+      });
+      if (enriched.classification.source === 'onnx_multilingual_prototype') {
+        enrichedItem = {
+          ...item,
+          derivedSignals: {
+            ...(item.derivedSignals || {}),
+            urgency: {
+              name: 'onnx_multilingual_urgency',
+              value:
+                enriched.classification.urgency === 'unknown'
+                  ? 'medium'
+                  : enriched.classification.urgency,
+              confidence: enriched.classification.similarityScore ?? 0.5,
+              provenance: 'ml_model',
+              modelVersion: enriched.classification.modelVersion,
+            },
+            intent: {
+              name: 'onnx_multilingual_intent',
+              value:
+                enriched.classification.intent === 'unknown'
+                  ? 'unknown'
+                  : enriched.classification.intent,
+              confidence: enriched.classification.similarityScore ?? 0.5,
+              provenance: 'ml_model',
+              modelVersion: enriched.classification.modelVersion,
+            },
+          },
+        };
+      }
+    } catch {
+      // Graceful degradation: deterministic rules still evaluate if model is unavailable
+    }
+
+    const shadowDecision = evaluateShadowPolicy(enrichedItem, focusInference.state, settings);
 
     const mappedDecision = shadowDecision.outcome === 'DELIVER' ? 'NOTIFY NOW' : 'DELAY';
 

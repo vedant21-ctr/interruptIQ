@@ -9,13 +9,14 @@
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
     "lint": "eslint \"src/**/*.ts\"",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.4.0",
     "@interrupt-iq/shared": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.3.3",
-    "vitest": "0.34.6"
+    "vitest": "3.2.7"
   }
 }

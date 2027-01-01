@@ -82,6 +82,12 @@ export function evaluateShadowPolicy(
     prioritySignals.push(`github_reason:${interruption.githubMetadata.reason}`);
     prioritySignals.push(`github_repo:${interruption.githubMetadata.repositoryFullName}`);
   }
+  if (interruption.derivedSignals?.urgency?.provenance === 'ml_model') {
+    prioritySignals.push(`ai_urgency:${interruption.derivedSignals.urgency.value}`);
+  }
+  if (interruption.derivedSignals?.intent?.provenance === 'ml_model') {
+    prioritySignals.push(`ai_intent:${interruption.derivedSignals.intent.value}`);
+  }
 
   const makeDecision = (
     outcome: ShadowDecision['outcome'],
@@ -344,6 +350,22 @@ export function evaluateShadowPolicy(
       'FOCUS_BLOCK_BATCH_CHANNEL',
       batchWindow,
       `Batched broadcast notification into next batch window (capped at ${policyCfg.maximumDelayMinutes} minutes).`
+    );
+  }
+
+  // Rule 10b: Advisory ML urgency signal (never overrides hard safety/user rules above)
+  if (
+    (focusState === 'focus_block' || focusState === 'quiet_window') &&
+    policyCfg.allowUrgentDirectBypass &&
+    interruption.derivedSignals?.urgency?.provenance === 'ml_model' &&
+    (interruption.derivedSignals.urgency.value === 'high' ||
+      interruption.derivedSignals.urgency.value === 'critical')
+  ) {
+    return makeDecision(
+      'DELIVER',
+      'AI_URGENCY_ADVISORY_DELIVER',
+      evaluatedAt,
+      `Advisory ONNX model detected ${interruption.derivedSignals.urgency.value} urgency during ${focusState.replace('_', ' ')}.`
     );
   }
 

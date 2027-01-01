@@ -37,6 +37,7 @@ model User {
   calendarBlocks         CalendarBlock[]
   focusReportReviews     FocusReportReview[]
   focusSessions          FocusSession[]
+  notificationClusters   NotificationCluster[]
 
   @@index([email])
 }
@@ -151,11 +152,18 @@ model Event {
   deliveryId      String? // Provider webhook delivery ID if ingested via webhook
   ingestionMode   String  @default("manual") // manual | webhook | historical_sync | incremental_sync
 
+  // Phase 8: Real ONNX Neural Embeddings, Classification & Semantic Clustering
+  embedding        Float[]
+  embeddingVersion String?
+  aiClassification Json?
+  clusterId        String?
+
   timestamp DateTime @default(now())
   createdAt DateTime @default(now())
 
-  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  workspace      Workspace?      @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace      Workspace?           @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  cluster        NotificationCluster? @relation(fields: [clusterId], references: [id], onDelete: SetNull)
   decision       Decision?
   memoryEpisodes MemoryEpisode[]
 
@@ -165,7 +173,28 @@ model Event {
   @@index([userId, source, timestamp])
   @@index([userId, status])
   @@index([userId, category])
+  @@index([userId, clusterId])
   @@index([workspaceId])
+}
+
+model NotificationCluster {
+  id               String   @id @default(uuid())
+  userId           String
+  title            String
+  category         String
+  source           String
+  providerGroupKey String?
+  centroid         Float[]
+  modelVersion     String
+  memberCount      Int      @default(1)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events Event[]
+
+  @@index([userId, updatedAt])
+  @@index([userId, providerGroupKey])
 }
 
 model Decision {

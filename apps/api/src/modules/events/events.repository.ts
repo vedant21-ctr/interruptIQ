@@ -84,7 +84,17 @@ export class EventRepository {
 
     const items = await this.prisma.event.findMany({
       where,
-      include: { decision: true },
+      include: {
+        decision: true,
+        cluster: {
+          select: {
+            id: true,
+            title: true,
+            category: true,
+            memberCount: true,
+          },
+        },
+      },
       orderBy: { timestamp: 'desc' },
       skip,
       take,

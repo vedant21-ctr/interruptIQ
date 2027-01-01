@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Filter, GitBranch, Inbox, Search } from 'lucide-react';
+import { ExternalLink, Filter, GitBranch, Inbox, Layers, Search } from 'lucide-react';
 import { apiClient } from '../../lib/api';
 import {
   Badge,
@@ -17,7 +17,7 @@ import { useToast } from '../../app/providers/ToastProvider';
 export function InboxPage() {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
-  const [tab, setTab] = useState<'all' | 'developer'>('all');
+  const [tab, setTab] = useState<'all' | 'developer' | 'clusters'>('all');
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [source, setSource] = useState('');
@@ -53,6 +53,18 @@ export function InboxPage() {
       });
       return res.data;
     },
+    enabled: tab !== 'clusters',
+  });
+
+  const aiStatusQuery = useQuery({
+    queryKey: ['events-ai-status'],
+    queryFn: async () => (await apiClient.get('/events/ai-status')).data?.model,
+  });
+
+  const clustersQuery = useQuery({
+    queryKey: ['events-clusters'],
+    queryFn: async () => (await apiClient.get('/events/clusters')).data?.clusters || [],
+    enabled: tab === 'clusters',
   });
 
   const feedbackMutation = useMutation({
@@ -163,8 +175,31 @@ export function InboxPage() {
             <GitBranch className="w-3.5 h-3.5" />
             Developer Queue
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('clusters');
+              setPage(1);
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+              tab === 'clusters'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            Semantic Clusters
+          </button>
         </div>
       </div>
+
+      {aiStatusQuery.data && !aiStatusQuery.data.available && (
+        <Card className="p-3 border-amber-500/30 bg-amber-500/10 text-xs text-amber-200">
+          AI classification model ({aiStatusQuery.data.version}) is currently unavailable:{' '}
+          {aiStatusQuery.data.lastError || 'offline'}. Deterministic rules and provider metadata
+          remain active.
+        </Card>
+      )}
 
       {/* Filters */}
       <Card className="p-3.5 flex flex-wrap items-center gap-3">
@@ -241,7 +276,58 @@ export function InboxPage() {
         </div>
       </Card>
 
-      {isLoading ? (
+      {tab === 'clusters' ? (
+        clustersQuery.isLoading ? (
+          <Skeleton className="h-72" />
+        ) : clustersQuery.error ? (
+          <ErrorState
+            message={(clustersQuery.error as Error).message}
+            onRetry={() => clustersQuery.refetch()}
+          />
+        ) : (clustersQuery.data || []).length === 0 ? (
+          <EmptyState
+            title="No semantic clusters yet"
+            description="Notifications are grouped automatically once ingested and embedded by the ONNX model."
+          />
+        ) : (
+          <div className="space-y-4">
+            {(clustersQuery.data || []).map((cluster: any) => (
+              <Card key={cluster.id} className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">{cluster.title}</h3>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {cluster.source} • {cluster.memberCount} related event
+                      {cluster.memberCount === 1 ? '' : 's'} • Model: {cluster.modelVersion}
+                    </p>
+                  </div>
+                  <Badge variant="accent">{cluster.category}</Badge>
+                </div>
+                {Array.isArray(cluster.events) && cluster.events.length > 0 && (
+                  <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-lg">
+                    {cluster.events.map((evt: any) => (
+                      <div
+                        key={evt.id}
+                        className="p-2.5 text-xs flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{evt.title}</div>
+                          <div className="text-[11px] text-[var(--text-muted)] truncate">
+                            {evt.sender} • {new Date(evt.timestamp).toLocaleString()}
+                          </div>
+                        </div>
+                        {evt.decision?.decision && (
+                          <Badge variant="neutral">{evt.decision.decision}</Badge>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        )
+      ) : isLoading ? (
         <Skeleton className="h-72" />
       ) : error ? (
         <ErrorState message={(error as Error).message} onRetry={() => refetch()} />
@@ -391,6 +477,42 @@ export function InboxPage() {
                     </div>
                   )}
                 </div>
+
+                {selected.aiClassification && (
+                  <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">AI Classification</span>
+                      <Badge
+                        variant={
+                          selected.aiClassification.source === 'model_unavailable'
+                            ? 'neutral'
+                            : 'accent'
+                        }
+                      >
+                        {selected.aiClassification.source === 'onnx_multilingual_prototype'
+                          ? 'ONNX Model'
+                          : selected.aiClassification.source}
+                      </Badge>
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      Category:{' '}
+                      <span className="font-medium">{selected.aiClassification.category}</span> •
+                      Urgency:{' '}
+                      <span className="font-medium">{selected.aiClassification.urgency}</span> •
+                      Intent:{' '}
+                      <span className="font-medium">{selected.aiClassification.intent}</span>
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      {selected.aiClassification.explanation}
+                    </div>
+                    {selected.cluster && (
+                      <div className="text-[11px] text-[var(--accent-secondary)]">
+                        Semantic Cluster: {selected.cluster.title} ({selected.cluster.memberCount}{' '}
+                        related)
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {selected.decision ? (
                   <div className="space-y-2 text-xs">

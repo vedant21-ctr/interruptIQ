@@ -43,7 +43,8 @@ export type ReasonCode =
   | 'GITHUB_ASSIGNMENT_PRIORITY'
   | 'GITHUB_TEAM_MENTION'
   | 'GITHUB_CI_ACTIVITY_CONSERVATIVE'
-  | 'GITHUB_SUBSCRIBED_BATCH';
+  | 'GITHUB_SUBSCRIBED_BATCH'
+  | 'AI_URGENCY_ADVISORY_DELIVER';
 
 export type GitHubNotificationReason =
   | 'review_requested'

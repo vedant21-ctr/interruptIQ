@@ -181,7 +181,7 @@ describe('Embedding Engine and Hybrid Retrieval Integration', () => {
       expect(body.success).toBe(true);
       expect(body.episode.embedding).toBeDefined();
       expect(body.episode.embedding.length).toBe(384);
-      expect(body.episode.embeddingVersion).toBe('bge-small-en-v1.5-local');
+      expect(body.episode.embeddingVersion).toBe('paraphrase-multilingual-MiniLM-L12-v2@q8');
     });
 
     it('should batch reindex missing memory episodes', async () => {

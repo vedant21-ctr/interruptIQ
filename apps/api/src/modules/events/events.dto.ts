@@ -50,6 +50,11 @@ export interface EventResponseDto {
   status: string;
   payload: Record<string, any> | null;
   metadata: Record<string, any> | null;
+  decision?: Record<string, any> | null;
+  aiClassification?: Record<string, any> | null;
+  embeddingVersion?: string | null;
+  clusterId?: string | null;
+  cluster?: Record<string, any> | null;
   timestamp: string;
   createdAt: string;
 }

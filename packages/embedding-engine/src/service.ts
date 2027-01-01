@@ -1,4 +1,9 @@
-import { EmbeddingProvider } from './interfaces';
+import {
+  EmbeddingModelStatus,
+  EmbeddingProvider,
+  EmbeddingUnavailableError,
+  preprocessEmbeddingText,
+} from './interfaces';
 import { EmbeddingCache } from './cache';
 
 export class EmbeddingService {
@@ -11,21 +16,26 @@ export class EmbeddingService {
   }
 
   async getEmbedding(text: string): Promise<number[]> {
-    if (!text || text.trim() === '') {
-      return new Array(384).fill(0); // Return empty zero vector
+    const cleaned = preprocessEmbeddingText(text);
+    if (!cleaned) {
+      throw new EmbeddingUnavailableError('Cannot generate embedding for empty text.');
     }
 
-    const cached = await this.cache.get(text);
+    const cached = await this.cache.get(cleaned);
     if (cached) {
       return cached;
     }
 
-    const generated = await this.provider.generateEmbedding(text);
-    await this.cache.set(text, generated);
+    const generated = await this.provider.generateEmbedding(cleaned);
+    await this.cache.set(cleaned, generated);
     return generated;
   }
 
   getVersion(): string {
     return this.provider.getVersion();
+  }
+
+  getStatus(): EmbeddingModelStatus | null {
+    return this.provider.getStatus ? this.provider.getStatus() : null;
   }
 }
