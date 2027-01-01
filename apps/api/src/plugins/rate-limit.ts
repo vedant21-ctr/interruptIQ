@@ -398,5 +398,5 @@ async function rateLimitPlugin(fastify: FastifyInstance, opts: RateLimitPluginOp
 
 export default fp(rateLimitPlugin, {
   name: 'rate-limit-plugin',
-  fastify: '4.x',
+  fastify: '5.x',
 });

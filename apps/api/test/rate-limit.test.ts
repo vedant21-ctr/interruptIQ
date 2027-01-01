@@ -777,7 +777,7 @@ describe('API Rate Limiting & Abuse Protection', () => {
         const lRes = await app.inject({ method: 'GET', url: '/live' });
         expect(lRes.statusCode).toBe(200);
 
-        const docRes = await app.inject({ method: 'GET', url: '/documentation/static/index.html' });
+        const docRes = await app.inject({ method: 'GET', url: '/documentation' });
         expect(docRes.statusCode).toBe(200);
       }
     });

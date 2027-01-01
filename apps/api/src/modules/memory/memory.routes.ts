@@ -76,6 +76,13 @@ export async function memoryRoutes(fastify: FastifyInstance) {
               },
             },
           },
+          404: {
+            type: 'object',
+            properties: {
+              success: { type: 'boolean' },
+              message: { type: 'string' },
+            },
+          },
         },
       },
     },
@@ -273,6 +280,13 @@ export async function memoryRoutes(fastify: FastifyInstance) {
               },
             },
           },
+          404: {
+            type: 'object',
+            properties: {
+              success: { type: 'boolean' },
+              message: { type: 'string' },
+            },
+          },
         },
       },
     },
@@ -424,6 +438,13 @@ export async function memoryRoutes(fastify: FastifyInstance) {
                   createdAt: { type: 'string' },
                 },
               },
+            },
+          },
+          404: {
+            type: 'object',
+            properties: {
+              success: { type: 'boolean' },
+              message: { type: 'string' },
             },
           },
         },

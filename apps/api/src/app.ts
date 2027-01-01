@@ -66,7 +66,7 @@ export function buildApp(options?: AppOptions): FastifyInstance {
   app.register(observabilityPlugin);
 
   // Rate Limiting
-  app.register(rateLimitPlugin, options?.rateLimit);
+  app.register(rateLimitPlugin, options?.rateLimit ?? {});
 
   // Security & Utility Plugins
   const allowedOrigins = env.ALLOWED_ORIGINS
