@@ -33,6 +33,6 @@ ENV NODE_ENV=production
 EXPOSE 3001
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:3001/live || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:3001/live || exit 1
 
 CMD ["node", "apps/api/dist/index.js"]

@@ -140,4 +140,21 @@ export class FocusReportRepository {
       where: { id },
     });
   }
+
+  async getAttentionPreferences(userId: string): Promise<unknown> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { attentionPreferences: true },
+    });
+    return user?.attentionPreferences ?? null;
+  }
+
+  async updateAttentionPreferences(userId: string, prefs: unknown): Promise<unknown> {
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { attentionPreferences: prefs as any },
+      select: { attentionPreferences: true },
+    });
+    return updated.attentionPreferences;
+  }
 }

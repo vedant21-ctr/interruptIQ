@@ -16,7 +16,7 @@
     "@interrupt-iq/shared": "workspace:*",
     "@interrupt-iq/ui": "workspace:*",
     "@tailwindcss/vite": "^4.2.4",
-    "axios": "^1.15.2",
+    "axios": "^1.23.0",
     "framer-motion": "^12.38.0",
     "lucide-react": "^1.9.0",
     "react": "^19.2.5",

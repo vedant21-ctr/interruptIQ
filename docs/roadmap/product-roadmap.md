@@ -11,12 +11,10 @@
 - **Security & Privacy Hardening (Complete):** Strict production `validateEnv()`, DB-backed `Session` + Redis revocation + `HttpOnly` cookies, single-use Redis OAuth `state` + PKCE (`S256`) + session cookie binding, AES-256-GCM token encryption + key rotation + idempotent migration, `MemoryService` cross-user oracle fix, raw-body bidirectional Slack webhook verification, `privacyPreferences` API & UI, and frontend token/prefill removal.
 - **Remaining Phase 1 Reliability Items:** Focus Report metrics/timezone/sampling fixes, real-time Slack webhook persistence, and replacing silent mock fallbacks in `CriticService` and `EmbeddingGenerator`.
 
-## Phase 2: Real AI/ML Intelligence & Attention Replay
+## Phase 2: Attention Intelligence Engine & Focus Analytics
 
-- Integrate genuine local/cloud semantic embeddings (`pgvector` + ONNX/Transformers.js or API embeddings) and multilingual urgency/intent classification.
-- Implement intelligent notification clustering and developer focus state detection.
-- Build interactive historical **Attention Replay** timeline and AI-generated Focus Reports with calibration feedback loops.
-- Add grounded AI assistant for querying historical episodes and attention patterns.
+- **Core Engine v2 (Complete):** User attention preferences (`GET/PATCH /focus-report/preferences`), DST-safe IANA timezone & half-open interval engine (`time-model.ts`), focus state precedence v2 (`non_working_hours`, `unknown`), bounded shadow policy presets (`BALANCED`, `DEEP_FOCUS`, `RESPONSIVE`), counterfactual replay & policy comparison (`compare-policies`), deterministic stratified review sampling, extended review verdicts, `UNAVAILABLE` metric states, AI/NLP extension interfaces (`DerivedInterruptionSignals`), and Focus Report UI controls.
+- **Next (Phase 3):** Neural embeddings (`pgvector` + ONNX), multilingual NLP urgency/intent classification, notification clustering, real-time Slack/GitHub/Gmail/VS Code integrations, and interactive Attention Replay UI.
 
 ## Phase 3: Ecosystem Integrations & Personalized Policies
 

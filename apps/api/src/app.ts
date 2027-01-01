@@ -70,7 +70,9 @@ export function buildApp(options?: AppOptions): FastifyInstance {
 
   // Security & Utility Plugins
   const allowedOrigins = env.ALLOWED_ORIGINS
-    ? env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+    ? env.ALLOWED_ORIGINS.split(',')
+        .map((o) => o.trim())
+        .filter(Boolean)
     : [env.FRONTEND_URL, 'http://localhost:5173', 'http://localhost'];
 
   app.register(cors, {
@@ -79,6 +81,59 @@ export function buildApp(options?: AppOptions): FastifyInstance {
   });
   app.register(helmet, {
     contentSecurityPolicy: env.NODE_ENV === 'production',
+  });
+
+  // Explicit Origin/Referer CSRF protection for cookie-authenticated state-changing requests
+  const csrfAllowedOrigins = new Set(
+    allowedOrigins.map((o) => {
+      try {
+        return new URL(o).origin;
+      } catch {
+        return o;
+      }
+    })
+  );
+  csrfAllowedOrigins.add(new URL(env.APP_BASE_URL).origin);
+
+  app.addHook('onRequest', async (request, reply) => {
+    const method = request.method.toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;
+    if (request.url.startsWith('/api/v1/integrations/slack/events')) return;
+
+    const hasBearer =
+      typeof request.headers.authorization === 'string' &&
+      request.headers.authorization.startsWith('Bearer ');
+    const hasCookie =
+      typeof request.headers.cookie === 'string' && request.headers.cookie.includes('iiq_token=');
+
+    if (hasCookie && !hasBearer) {
+      const originHeader = request.headers.origin || request.headers.referer;
+      if (originHeader) {
+        let reqOrigin = '';
+        try {
+          reqOrigin = new URL(originHeader).origin;
+        } catch {
+          return reply.status(403).send({
+            success: false,
+            error: 'ForbiddenError',
+            message: 'CSRF validation failed: invalid request origin',
+          });
+        }
+        if (!csrfAllowedOrigins.has(reqOrigin)) {
+          return reply.status(403).send({
+            success: false,
+            error: 'ForbiddenError',
+            message: 'CSRF validation failed: untrusted origin',
+          });
+        }
+      } else if (!request.headers['x-requested-with']) {
+        return reply.status(403).send({
+          success: false,
+          error: 'ForbiddenError',
+          message: 'CSRF validation failed: missing Origin or X-Requested-With header',
+        });
+      }
+    }
   });
 
   // Database Connection

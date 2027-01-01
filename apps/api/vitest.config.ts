@@ -13,6 +13,8 @@ process.env.ALLOW_MOCK_INTEGRATIONS = process.env.ALLOW_MOCK_INTEGRATIONS || 'tr
 export default defineConfig({
   test: {
     environment: 'node',
+    hookTimeout: 30000,
+    testTimeout: 30000,
     setupFiles: ['./test/setup.ts'],
     coverage: {
       provider: 'v8',

@@ -1,5 +1,6 @@
 import {
   CalibrationAnalysis,
+  comparePolicies,
   DecisionReview,
   DerivedCalendarBlock,
   evaluateShadowPolicy,
@@ -10,17 +11,40 @@ import {
   HarmCategoryAggregationItem,
   inferFocusState,
   InterruptionRecord,
+  isAgreementVerdict,
+  isHarmfulVerdict,
+  isUncertainVerdict,
+  isValidIanaTimeZone,
+  parseHm,
+  PolicyComparisonResult,
+  PolicyPresetName,
   ReviewVerdict,
   runCalibrationAnalysis,
   runReplaySimulator,
+  UserAttentionPreferences,
   UserSettings,
 } from '@interrupt-iq/shared';
 import { BadRequestError } from '../../errors/app-error';
 import { FocusReportRepository } from './focus-report.repository';
 
+export const DEFAULT_ATTENTION_PREFERENCES: UserAttentionPreferences = {
+  timezone: 'UTC',
+  workingDays: [1, 2, 3, 4, 5],
+  workingHours: { start: '09:00', end: '18:00' },
+  breakPeriods: [],
+  preferredFocusMinutes: 90,
+  maximumDelayMinutes: 60,
+  prioritySenders: [],
+  priorityChannels: [],
+  incidentChannelKeywords: ['incident', 'oncall'],
+  recoveryMinutesAssumption: 23,
+  defaultPolicyPreset: 'BALANCED',
+};
+
 export interface GenerateFocusReportOptions {
   startAt?: string;
   endAt?: string;
+  preset?: PolicyPresetName;
   userSettings?: Partial<UserSettings>;
 }
 
@@ -36,12 +60,145 @@ export interface CalibrationAnalysisOptions {
   minCalibrationSamples?: number;
 }
 
+export type AcceptedApiReviewVerdict =
+  | 'AGREE'
+  | 'UNSURE'
+  | 'DISAGREE'
+  | 'CORRECT'
+  | 'INCORRECT_HARMLESS'
+  | 'HARMFUL_DELAY'
+  | 'SHOULD_HAVE_DELIVERED_IMMEDIATELY'
+  | 'COULD_HAVE_DELAYED_LONGER';
+
 export interface SubmitReviewDto {
   reportId: string;
   interruptionId: string;
-  verdict: 'AGREE' | 'UNSURE' | 'DISAGREE';
+  verdict: AcceptedApiReviewVerdict;
   comment?: string;
   harmCategory?: HarmCategory;
+}
+
+export function normalizeAttentionPreferences(raw: unknown): UserAttentionPreferences {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
+  const wh = obj.workingHours && typeof obj.workingHours === 'object' ? obj.workingHours : {};
+
+  return {
+    timezone:
+      typeof obj.timezone === 'string' && isValidIanaTimeZone(obj.timezone)
+        ? obj.timezone
+        : DEFAULT_ATTENTION_PREFERENCES.timezone,
+    workingDays: Array.isArray(obj.workingDays)
+      ? obj.workingDays
+      : DEFAULT_ATTENTION_PREFERENCES.workingDays,
+    workingHours: {
+      start:
+        typeof wh.start === 'string' ? wh.start : DEFAULT_ATTENTION_PREFERENCES.workingHours.start,
+      end: typeof wh.end === 'string' ? wh.end : DEFAULT_ATTENTION_PREFERENCES.workingHours.end,
+    },
+    breakPeriods: Array.isArray(obj.breakPeriods)
+      ? obj.breakPeriods
+      : DEFAULT_ATTENTION_PREFERENCES.breakPeriods,
+    preferredFocusMinutes:
+      typeof obj.preferredFocusMinutes === 'number'
+        ? obj.preferredFocusMinutes
+        : DEFAULT_ATTENTION_PREFERENCES.preferredFocusMinutes,
+    maximumDelayMinutes:
+      typeof obj.maximumDelayMinutes === 'number'
+        ? obj.maximumDelayMinutes
+        : DEFAULT_ATTENTION_PREFERENCES.maximumDelayMinutes,
+    prioritySenders: Array.isArray(obj.prioritySenders)
+      ? obj.prioritySenders
+      : DEFAULT_ATTENTION_PREFERENCES.prioritySenders,
+    priorityChannels: Array.isArray(obj.priorityChannels)
+      ? obj.priorityChannels
+      : DEFAULT_ATTENTION_PREFERENCES.priorityChannels,
+    incidentChannelKeywords: Array.isArray(obj.incidentChannelKeywords)
+      ? obj.incidentChannelKeywords
+      : DEFAULT_ATTENTION_PREFERENCES.incidentChannelKeywords,
+    recoveryMinutesAssumption:
+      typeof obj.recoveryMinutesAssumption === 'number'
+        ? obj.recoveryMinutesAssumption
+        : DEFAULT_ATTENTION_PREFERENCES.recoveryMinutesAssumption,
+    defaultPolicyPreset: ['BALANCED', 'DEEP_FOCUS', 'RESPONSIVE'].includes(obj.defaultPolicyPreset)
+      ? obj.defaultPolicyPreset
+      : DEFAULT_ATTENTION_PREFERENCES.defaultPolicyPreset,
+  };
+}
+
+function buildUserSettings(
+  userId: string,
+  prefs: UserAttentionPreferences,
+  override?: Partial<UserSettings>
+): UserSettings {
+  return {
+    userId,
+    workingHours: {
+      start: prefs.workingHours.start,
+      end: prefs.workingHours.end,
+      tz: prefs.timezone,
+    },
+    workingDays: prefs.workingDays,
+    breakPeriods: prefs.breakPeriods,
+    preferredFocusMinutes: prefs.preferredFocusMinutes,
+    maximumDelayMinutes: prefs.maximumDelayMinutes,
+    recoveryMinutesAssumption: prefs.recoveryMinutesAssumption,
+    quietWindowThresholdMinutes: 45,
+    urgencyKeywords: ['URGENT', 'ASAP', 'BLOCKER', 'CRITICAL'],
+    vipUserIds: prefs.prioritySenders,
+    vipSenders: prefs.prioritySenders,
+    priorityChannels: prefs.priorityChannels,
+    incidentChannelKeywords: prefs.incidentChannelKeywords,
+    batchWindows: ['11:30', '16:30'],
+    policyPreset: prefs.defaultPolicyPreset,
+    ...override,
+  };
+}
+
+const MAX_REPORT_WINDOW_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
+
+function validateDateRange(
+  startAt?: string,
+  endAt?: string
+): { startAtIso: string; endAtIso: string; startAtDate: Date; endAtDate: Date } {
+  const endAtIso = endAt || new Date().toISOString();
+  const startAtIso =
+    startAt || new Date(new Date(endAtIso).getTime() - 14 * 24 * 60 * 60 * 1000).toISOString();
+
+  const startAtDate = new Date(startAtIso);
+  const endAtDate = new Date(endAtIso);
+
+  if (isNaN(startAtDate.getTime()) || isNaN(endAtDate.getTime()) || startAtDate > endAtDate) {
+    throw new BadRequestError('Invalid date range');
+  }
+  if (endAtDate.getTime() - startAtDate.getTime() > MAX_REPORT_WINDOW_MS) {
+    throw new BadRequestError('Report date range cannot exceed 90 days');
+  }
+  return { startAtIso, endAtIso, startAtDate, endAtDate };
+}
+
+function mapDbReviewToDomain(r: any, fallbackUserId: string): DecisionReview {
+  const verdictMap: Record<string, ReviewVerdict> = {
+    DISAGREE: 'hurt',
+    AGREE: 'fine',
+    UNSURE: 'unsure',
+  };
+  const mappedVerdict: ReviewVerdict = verdictMap[r.verdict] || (r.verdict as ReviewVerdict);
+  return {
+    id: r.id || `rev-${r.interruptionId}`,
+    interruptionId: r.interruptionId,
+    userId: r.userId || fallbackUserId,
+    policyVersion: (r.policyVersion || 'shadow-v0.1') as any,
+    verdict: mappedVerdict,
+    comment: r.comment || undefined,
+    reasonCode: r.reasonCode || undefined,
+    focusState: r.focusState || undefined,
+    outcome: r.outcome || undefined,
+    channelType: r.channelType || undefined,
+    mentionType: r.mentionType || undefined,
+    hasUrgencySignal: r.hasUrgencySignal ?? undefined,
+    harmCategory: r.harmCategory || undefined,
+    createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString(),
+  };
 }
 
 export class FocusReportService {
@@ -51,19 +208,60 @@ export class FocusReportService {
     this.repository = repository;
   }
 
-  async generateFocusReport(
+  async getAttentionPreferences(userId: string): Promise<{
+    preferences: UserAttentionPreferences;
+    isCustomized: boolean;
+  }> {
+    const raw = await this.repository.getAttentionPreferences?.(userId);
+    return {
+      preferences: normalizeAttentionPreferences(raw),
+      isCustomized: raw !== null && raw !== undefined,
+    };
+  }
+
+  async updateAttentionPreferences(
     userId: string,
-    options?: GenerateFocusReportOptions
-  ): Promise<FocusReport> {
-    const endAtIso = options?.endAt || new Date().toISOString();
-    const startAtIso =
-      options?.startAt ||
-      new Date(new Date(endAtIso).getTime() - 14 * 24 * 60 * 60 * 1000).toISOString();
+    patch: Partial<UserAttentionPreferences>
+  ): Promise<UserAttentionPreferences> {
+    if (patch.timezone !== undefined && !isValidIanaTimeZone(patch.timezone)) {
+      throw new BadRequestError(`Invalid IANA timezone: ${patch.timezone}`);
+    }
+    if (patch.workingHours) {
+      try {
+        parseHm(patch.workingHours.start);
+        parseHm(patch.workingHours.end);
+      } catch (err: any) {
+        throw new BadRequestError(err.message);
+      }
+    }
+    if (patch.breakPeriods) {
+      for (const b of patch.breakPeriods) {
+        try {
+          parseHm(b.start);
+          parseHm(b.end);
+        } catch (err: any) {
+          throw new BadRequestError(err.message);
+        }
+      }
+    }
 
-    const startAtDate = new Date(startAtIso);
-    const endAtDate = new Date(endAtIso);
+    const { preferences: current } = await this.getAttentionPreferences(userId);
+    const merged: UserAttentionPreferences = {
+      ...current,
+      ...patch,
+      workingHours: patch.workingHours ? patch.workingHours : current.workingHours,
+    };
 
-    // 1. Fetch DB CalendarBlocks and map to DerivedCalendarBlock domain objects
+    await this.repository.updateAttentionPreferences?.(userId, merged);
+    return merged;
+  }
+
+  private async loadInputsForPeriod(
+    userId: string,
+    startAtDate: Date,
+    endAtDate: Date,
+    userSettingsOverride?: Partial<UserSettings>
+  ) {
     const dbBlocks = await this.repository.getCalendarBlocks(userId, startAtDate, endAtDate);
     const calendarBlocks: DerivedCalendarBlock[] = dbBlocks.map((b) => ({
       id: b.providerEventId || b.id,
@@ -75,7 +273,6 @@ export class FocusReportService {
       attendeeCount: b.attendeeCount,
     }));
 
-    // 2. Fetch DB Events and map to InterruptionRecord domain objects
     const dbEvents = await this.repository.getEvents(userId, startAtDate, endAtDate);
     const interruptions: InterruptionRecord[] = dbEvents.map((e) => {
       const metadata = (e.metadata as any) || {};
@@ -91,7 +288,8 @@ export class FocusReportService {
         id: metadata.providerEventId || e.id,
         userId: e.userId,
         receivedAt: e.timestamp.toISOString(),
-        source: 'slack',
+        source: (e.source || 'slack').toLowerCase(),
+        channelId: metadata.channelId,
         channelType: ['dm', 'group_dm', 'private', 'public'].includes(channelType)
           ? channelType
           : 'public',
@@ -106,64 +304,69 @@ export class FocusReportService {
       };
     });
 
-    // 3. Load user's persisted decision reviews
     const dbReviews = (await this.repository.findUserReviews?.(userId, 'shadow-v0.1')) || [];
-    const reviews: DecisionReview[] = dbReviews.map((r: any) => {
-      const mappedVerdict: ReviewVerdict =
-        r.verdict === 'DISAGREE' ? 'hurt' : r.verdict === 'AGREE' ? 'fine' : 'unsure';
-      return {
-        id: r.id || `rev-${r.interruptionId}`,
-        interruptionId: r.interruptionId,
-        userId: r.userId || userId,
-        policyVersion: 'shadow-v0.1',
-        verdict: mappedVerdict,
-        comment: r.comment || undefined,
-        reasonCode: r.reasonCode || undefined,
-        focusState: r.focusState || undefined,
-        outcome: r.outcome || undefined,
-        channelType: r.channelType || undefined,
-        mentionType: r.mentionType || undefined,
-        hasUrgencySignal: r.hasUrgencySignal ?? undefined,
-        harmCategory: r.harmCategory || undefined,
-        createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString(),
-      };
-    });
+    const reviews = dbReviews.map((r: any) => mapDbReviewToDomain(r, userId));
 
-    // 4. User configuration assumptions
-    const config: UserSettings = {
+    const { preferences } = await this.getAttentionPreferences(userId);
+    const config = buildUserSettings(userId, preferences, userSettingsOverride);
+
+    return { calendarBlocks, interruptions, reviews, config };
+  }
+
+  async generateFocusReport(
+    userId: string,
+    options?: GenerateFocusReportOptions
+  ): Promise<FocusReport> {
+    const { startAtIso, endAtIso, startAtDate, endAtDate } = validateDateRange(
+      options?.startAt,
+      options?.endAt
+    );
+
+    const { calendarBlocks, interruptions, reviews, config } = await this.loadInputsForPeriod(
       userId,
-      workingHours: { start: '09:00', end: '18:00', tz: 'UTC' },
-      recoveryMinutesAssumption: 23,
-      quietWindowThresholdMinutes: 45,
-      urgencyKeywords: ['URGENT', 'ASAP', 'BLOCKER', 'CRITICAL'],
-      vipUserIds: [],
-      vipSenders: [],
-      incidentChannelKeywords: ['incident', 'oncall'],
-      batchWindows: ['11:30', '16:30'],
-      ...options?.userSettings,
-    };
+      startAtDate,
+      endAtDate,
+      options?.userSettings
+    );
 
-    // 5. Run deterministic replay simulator engine with existing user reviews
-    const report = runReplaySimulator(calendarBlocks, interruptions, reviews, config);
-
-    // Ensure periodStart and periodEnd accurately reflect requested time range
-    return {
-      ...report,
+    return runReplaySimulator(calendarBlocks, interruptions, reviews, config, {
       periodStart: startAtIso,
       periodEnd: endAtIso,
-    };
+      policyConfig: options?.preset ? { preset: options.preset } : undefined,
+    });
+  }
+
+  async comparePoliciesForUser(
+    userId: string,
+    options?: { startAt?: string; endAt?: string }
+  ): Promise<PolicyComparisonResult> {
+    const { startAtIso, endAtIso, startAtDate, endAtDate } = validateDateRange(
+      options?.startAt,
+      options?.endAt
+    );
+
+    const { calendarBlocks, interruptions, reviews, config } = await this.loadInputsForPeriod(
+      userId,
+      startAtDate,
+      endAtDate
+    );
+
+    return comparePolicies(calendarBlocks, interruptions, reviews, config, {
+      periodStart: startAtIso,
+      periodEnd: endAtIso,
+    });
   }
 
   async submitReview(
     userId: string,
     reportIdOrDto: string | SubmitReviewDto,
     eventId?: string,
-    verdict?: 'AGREE' | 'UNSURE' | 'DISAGREE',
+    verdict?: AcceptedApiReviewVerdict,
     comment?: string
   ) {
     let reportId: string;
     let interruptionId: string;
-    let reviewVerdict: 'AGREE' | 'UNSURE' | 'DISAGREE';
+    let reviewVerdict: AcceptedApiReviewVerdict;
     let reviewComment: string | undefined;
     let harmCategory: HarmCategory | undefined;
 
@@ -180,7 +383,18 @@ export class FocusReportService {
       reviewComment = comment;
     }
 
-    if (!['AGREE', 'UNSURE', 'DISAGREE'].includes(reviewVerdict)) {
+    const validVerdicts: AcceptedApiReviewVerdict[] = [
+      'AGREE',
+      'UNSURE',
+      'DISAGREE',
+      'CORRECT',
+      'INCORRECT_HARMLESS',
+      'HARMFUL_DELAY',
+      'SHOULD_HAVE_DELIVERED_IMMEDIATELY',
+      'COULD_HAVE_DELAYED_LONGER',
+    ];
+
+    if (!validVerdicts.includes(reviewVerdict)) {
       throw new BadRequestError('Invalid review label');
     }
 
@@ -191,12 +405,15 @@ export class FocusReportService {
       'OTHER',
     ];
 
+    const isHarmful = isHarmfulVerdict(reviewVerdict);
     if (harmCategory) {
       if (!validHarmCategories.includes(harmCategory)) {
         throw new BadRequestError('Invalid harmCategory value');
       }
-      if (reviewVerdict !== 'DISAGREE') {
-        throw new BadRequestError('harmCategory is only allowed when verdict is DISAGREE');
+      if (!isHarmful) {
+        throw new BadRequestError(
+          'harmCategory is only allowed when verdict is DISAGREE or a harmful delay'
+        );
       }
     }
 
@@ -205,7 +422,6 @@ export class FocusReportService {
       throw new BadRequestError('Event not found or unauthorized');
     }
 
-    // Derive snapshot features from actual server data
     const metadata = (event.metadata as any) || {};
     const channelType = ['dm', 'group_dm', 'private', 'public'].includes(metadata.channelType)
       ? metadata.channelType
@@ -227,6 +443,7 @@ export class FocusReportService {
       userId: event.userId,
       receivedAt: timestampIso,
       source: 'slack',
+      channelId: metadata.channelId,
       channelType,
       mentionType,
       senderId: event.sender || 'unknown_sender',
@@ -250,17 +467,8 @@ export class FocusReportService {
       attendeeCount: b.attendeeCount,
     }));
 
-    const config: UserSettings = {
-      userId,
-      workingHours: { start: '09:00', end: '18:00', tz: 'UTC' },
-      recoveryMinutesAssumption: 23,
-      quietWindowThresholdMinutes: 45,
-      urgencyKeywords: ['URGENT', 'ASAP', 'BLOCKER', 'CRITICAL'],
-      vipUserIds: [],
-      vipSenders: [],
-      incidentChannelKeywords: ['incident', 'oncall'],
-      batchWindows: ['11:30', '16:30'],
-    };
+    const { preferences } = await this.getAttentionPreferences(userId);
+    const config = buildUserSettings(userId, preferences);
 
     const focusState = inferFocusState(calendarBlocks, null, timestampIso, config);
     const shadowDecision = evaluateShadowPolicy(interruption, focusState, config);
@@ -286,17 +494,10 @@ export class FocusReportService {
     userId: string,
     options?: EvaluationSummaryOptions
   ): Promise<EvaluationSummary> {
-    const endAtIso = options?.endAt || new Date().toISOString();
-    const startAtIso =
-      options?.startAt ||
-      new Date(new Date(endAtIso).getTime() - 14 * 24 * 60 * 60 * 1000).toISOString();
-
-    const startAtDate = new Date(startAtIso);
-    const endAtDate = new Date(endAtIso);
-
-    if (isNaN(startAtDate.getTime()) || isNaN(endAtDate.getTime()) || startAtDate > endAtDate) {
-      throw new BadRequestError('Invalid date range');
-    }
+    const { startAtIso, endAtIso, startAtDate, endAtDate } = validateDateRange(
+      options?.startAt,
+      options?.endAt
+    );
 
     const dbReviews =
       (await this.repository.findReviewsForPeriod?.(
@@ -345,9 +546,12 @@ export class FocusReportService {
     >();
 
     for (const r of reviews) {
-      const isAgree = r.verdict === 'AGREE' || r.verdict === 'fine';
-      const isUnsure = r.verdict === 'UNSURE' || r.verdict === 'unsure';
-      const isDisagree = r.verdict === 'DISAGREE' || r.verdict === 'hurt';
+      const isAgree =
+        isAgreementVerdict(r.verdict) ||
+        r.verdict === 'INCORRECT_HARMLESS' ||
+        r.verdict === 'COULD_HAVE_DELAYED_LONGER';
+      const isUnsure = isUncertainVerdict(r.verdict);
+      const isDisagree = isHarmfulVerdict(r.verdict);
 
       if (isAgree) agreeCount++;
       else if (isUnsure) unsureCount++;
@@ -411,14 +615,11 @@ export class FocusReportService {
           disagreementRate: rate,
         });
       }
-
-      list.sort((a, b) => {
-        if (b.totalReviews !== a.totalReviews) {
-          return b.totalReviews - a.totalReviews;
-        }
-        return String(a[keyName]).localeCompare(String(b[keyName]));
-      });
-
+      list.sort((a, b) =>
+        b.totalReviews !== a.totalReviews
+          ? b.totalReviews - a.totalReviews
+          : String(a[keyName]).localeCompare(String(b[keyName]))
+      );
       return list;
     };
 
@@ -435,28 +636,21 @@ export class FocusReportService {
           disagreementRate: rate,
         });
       }
-      list.sort((a, b) => {
-        if (b.totalReviews !== a.totalReviews) {
-          return b.totalReviews - a.totalReviews;
-        }
-        return String(a.hasUrgencySignal).localeCompare(String(b.hasUrgencySignal));
-      });
+      list.sort((a, b) =>
+        b.totalReviews !== a.totalReviews
+          ? b.totalReviews - a.totalReviews
+          : String(a.hasUrgencySignal).localeCompare(String(b.hasUrgencySignal))
+      );
       return list;
     };
 
-    const harmCategoryList: HarmCategoryAggregationItem[] = Array.from(
-      harmCategoryMap.entries()
-    ).map(([harmCategory, count]) => ({
-      harmCategory: harmCategory as HarmCategory,
-      count,
-    }));
-
-    harmCategoryList.sort((a, b) => {
-      if (b.count !== a.count) {
-        return b.count - a.count;
-      }
-      return String(a.harmCategory).localeCompare(String(b.harmCategory));
-    });
+    const harmCategoryList: HarmCategoryAggregationItem[] = Array.from(harmCategoryMap.entries())
+      .map(([harmCategory, count]) => ({ harmCategory: harmCategory as HarmCategory, count }))
+      .sort((a, b) =>
+        b.count !== a.count
+          ? b.count - a.count
+          : String(a.harmCategory).localeCompare(String(b.harmCategory))
+      );
 
     return {
       userId,
@@ -482,17 +676,10 @@ export class FocusReportService {
     userId: string,
     options?: CalibrationAnalysisOptions
   ): Promise<CalibrationAnalysis> {
-    const endAtIso = options?.endAt || new Date().toISOString();
-    const startAtIso =
-      options?.startAt ||
-      new Date(new Date(endAtIso).getTime() - 14 * 24 * 60 * 60 * 1000).toISOString();
-
-    const startAtDate = new Date(startAtIso);
-    const endAtDate = new Date(endAtIso);
-
-    if (isNaN(startAtDate.getTime()) || isNaN(endAtDate.getTime()) || startAtDate > endAtDate) {
-      throw new BadRequestError('Invalid date range');
-    }
+    const { startAtIso, endAtIso, startAtDate, endAtDate } = validateDateRange(
+      options?.startAt,
+      options?.endAt
+    );
 
     const policyVersion = (options?.policyVersion || 'shadow-v0.1') as any;
 
@@ -512,22 +699,7 @@ export class FocusReportService {
         const created = new Date(r.createdAt).getTime();
         return created >= startAtDate.getTime() && created <= endAtDate.getTime();
       })
-      .map((r: any) => ({
-        id: r.id || `rev-${r.interruptionId}`,
-        interruptionId: r.interruptionId,
-        userId: r.userId || userId,
-        policyVersion,
-        verdict: r.verdict === 'DISAGREE' ? 'hurt' : r.verdict === 'AGREE' ? 'fine' : 'unsure',
-        comment: r.comment || undefined,
-        reasonCode: r.reasonCode || undefined,
-        focusState: r.focusState || undefined,
-        outcome: r.outcome || undefined,
-        channelType: r.channelType || undefined,
-        mentionType: r.mentionType || undefined,
-        hasUrgencySignal: r.hasUrgencySignal ?? undefined,
-        harmCategory: r.harmCategory || undefined,
-        createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString(),
-      }));
+      .map((r: any) => mapDbReviewToDomain(r, userId));
 
     return runCalibrationAnalysis(reviews, userId, {
       policyVersion,

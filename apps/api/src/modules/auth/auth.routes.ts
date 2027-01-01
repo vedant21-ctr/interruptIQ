@@ -22,7 +22,10 @@ const RegisterSchema = z.object({
   password: z
     .string()
     .min(8, 'Password must be at least 8 characters long')
-    .max(128, 'Password must be at most 128 characters long'),
+    .max(128, 'Password must be at most 128 characters long')
+    .refine((val) => Buffer.byteLength(val, 'utf8') <= 72, {
+      message: 'Password must not exceed 72 UTF-8 bytes',
+    }),
   name: z.string().trim().min(1, 'Name is required').max(120),
 });
 

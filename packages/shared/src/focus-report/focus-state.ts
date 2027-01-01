@@ -1,91 +1,153 @@
+import { isWithinWorkingSchedule } from './time-model';
 import { DerivedCalendarBlock, FocusState, UserSettings } from './types';
 
+export interface FocusStateInferenceOptions {
+  contextAvailable?: boolean;
+}
+
+export interface FocusStateInferenceResult {
+  state: FocusState;
+  reason: string;
+  signals: string[];
+}
+
 /**
- * Pure function to infer the user's focus state at a specific timestamp.
+ * Deterministic focus state inference with explicit precedence and explanations.
+ * Half-open interval semantics [start, end) are enforced for all calendar blocks.
  *
- * Priority Matching Rules (First match wins):
- * 1. ooo: Calendar block marked "ooo" OR timestamp outside working hours.
- * 2. meeting: Calendar block marked "meeting" (2+ attendees) active at timestamp.
- * 3. focus_block: Calendar block marked "focus_block" active at timestamp.
- * 4. quiet_window: 45+ minutes with no meeting and no outgoing activity.
- * 5. available: Default state.
+ * Precedence:
+ * 1. ooo: Active Out-of-Office calendar block.
+ * 2. non_working_hours: Outside user-local working days/hours or during break periods.
+ * 3. meeting: Active meeting calendar block.
+ * 4. focus_block: Active focus block calendar event.
+ * 5. quiet_window: Observed inactivity >= threshold with no overlapping meeting.
+ * 6. unknown: Context explicitly marked unavailable.
+ * 7. available: Default working state.
  */
-export function inferFocusState(
+export function inferFocusStateWithReason(
   calendarBlocks: DerivedCalendarBlock[],
   lastActivityAt: string | null,
   timestampIso: string,
-  config: UserSettings
-): FocusState {
+  config: UserSettings,
+  options: FocusStateInferenceOptions = {}
+): FocusStateInferenceResult {
   const targetTime = new Date(timestampIso).getTime();
-
-  // 1. Check Out of Office (OOO) or outside working hours
-  const isOutsideHours = checkOutsideWorkingHours(timestampIso, config.workingHours);
-  const activeOoo = calendarBlocks.find((b) => b.kind === 'ooo' && isWithinBlock(targetTime, b));
-  if (isOutsideHours || activeOoo) {
-    return 'ooo';
+  if (!Number.isFinite(targetTime)) {
+    return {
+      state: 'unknown',
+      reason: 'Invalid arrival timestamp; context cannot be inferred.',
+      signals: ['invalid_timestamp'],
+    };
   }
 
-  // 2. Check Active Meeting
+  // 1. Out of Office calendar block
+  const activeOoo = calendarBlocks.find((b) => b.kind === 'ooo' && isWithinBlock(targetTime, b));
+  if (activeOoo) {
+    return {
+      state: 'ooo',
+      reason: 'Active Out-of-Office calendar block.',
+      signals: ['calendar_ooo'],
+    };
+  }
+
+  // 2. Working schedule (timezone, workingDays, breakPeriods, overnight support)
+  const workingDays = config.workingDays ?? [0, 1, 2, 3, 4, 5, 6];
+  const inWorkingSchedule = isWithinWorkingSchedule(targetTime, {
+    timezone: config.workingHours.tz || 'UTC',
+    workingDays,
+    workingHours: {
+      start: config.workingHours.start,
+      end: config.workingHours.end,
+    },
+    breakPeriods: config.breakPeriods,
+  });
+
+  if (!inWorkingSchedule) {
+    return {
+      state: 'non_working_hours',
+      reason:
+        'Timestamp falls outside configured working hours, working days, or in a break period.',
+      signals: ['working_schedule'],
+    };
+  }
+
+  // 3. Active Meeting [start, end)
   const activeMeeting = calendarBlocks.find(
     (b) => b.kind === 'meeting' && isWithinBlock(targetTime, b)
   );
   if (activeMeeting) {
-    return 'meeting';
+    return {
+      state: 'meeting',
+      reason: 'Active meeting calendar block.',
+      signals: ['calendar_meeting'],
+    };
   }
 
-  // 3. Check Active Focus Block
+  // 4. Active Focus Block [start, end)
   const activeFocusBlock = calendarBlocks.find(
     (b) => b.kind === 'focus_block' && isWithinBlock(targetTime, b)
   );
   if (activeFocusBlock) {
-    return 'focus_block';
+    return {
+      state: 'focus_block',
+      reason: 'Active focus block calendar event.',
+      signals: ['calendar_focus_block'],
+    };
   }
 
-  // 4. Check Quiet Window (quiet_window proxy: 45+ minutes with no meeting and no activity)
+  // 5. Quiet Window (only when lastActivityAt is genuinely observed; never infer from missing signal)
   if (lastActivityAt) {
     const lastActivityTime = new Date(lastActivityAt).getTime();
-    const elapsedMinutes = (targetTime - lastActivityTime) / (1000 * 60);
-
-    if (elapsedMinutes >= config.quietWindowThresholdMinutes) {
-      // Ensure no meeting overlapped in the preceding window
-      const hasRecentMeeting = calendarBlocks.some(
-        (b) => b.kind === 'meeting' && b.end > lastActivityAt && b.start < timestampIso
-      );
-      if (!hasRecentMeeting) {
-        return 'quiet_window';
+    if (Number.isFinite(lastActivityTime) && targetTime >= lastActivityTime) {
+      const elapsedMinutes = (targetTime - lastActivityTime) / (1000 * 60);
+      if (elapsedMinutes >= config.quietWindowThresholdMinutes) {
+        const hasRecentMeeting = calendarBlocks.some(
+          (b) => b.kind === 'meeting' && b.end > lastActivityAt && b.start < timestampIso
+        );
+        if (!hasRecentMeeting) {
+          return {
+            state: 'quiet_window',
+            reason: `Observed ${Math.round(elapsedMinutes)} minutes without interruption or meeting overlap.`,
+            signals: ['activity_gap'],
+          };
+        }
       }
     }
   }
 
-  // 5. Default: Available
-  return 'available';
+  // 6. Unknown / insufficient context
+  if (options.contextAvailable === false) {
+    return {
+      state: 'unknown',
+      reason: 'Calendar or activity context is unavailable.',
+      signals: ['missing_context'],
+    };
+  }
+
+  // 7. Default: Available
+  return {
+    state: 'available',
+    reason: 'Within working hours with no active meeting or focus block.',
+    signals: ['working_schedule'],
+  };
+}
+
+export function inferFocusState(
+  calendarBlocks: DerivedCalendarBlock[],
+  lastActivityAt: string | null,
+  timestampIso: string,
+  config: UserSettings,
+  options: FocusStateInferenceOptions = {}
+): FocusState {
+  return inferFocusStateWithReason(calendarBlocks, lastActivityAt, timestampIso, config, options)
+    .state;
 }
 
 function isWithinBlock(targetMs: number, block: DerivedCalendarBlock): boolean {
   const startMs = new Date(block.start).getTime();
   const endMs = new Date(block.end).getTime();
-  return targetMs >= startMs && targetMs < endMs;
-}
-
-function checkOutsideWorkingHours(
-  timestampIso: string,
-  workingHours: { start: string; end: string; tz: string }
-): boolean {
-  const date = new Date(timestampIso);
-  const hours = date.getUTCHours(); // Basic UTC check fallback
-  const minutes = date.getUTCMinutes();
-  const currentMinutes = hours * 60 + minutes;
-
-  const [startH, startM] = workingHours.start.split(':').map(Number);
-  const [endH, endM] = workingHours.end.split(':').map(Number);
-
-  const startTotal = startH * 60 + startM;
-  const endTotal = endH * 60 + endM;
-
-  if (startTotal <= endTotal) {
-    return currentMinutes < startTotal || currentMinutes >= endTotal;
-  } else {
-    // Overnight working hours range
-    return currentMinutes < startTotal && currentMinutes >= endTotal;
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return false;
   }
+  return targetMs >= startMs && targetMs < endMs;
 }

@@ -1,3 +1,4 @@
+import { isAgreementVerdict, isHarmfulVerdict, isUncertainVerdict } from './metrics';
 import {
   CalibrationAnalysis,
   CalibrationFocusStateItem,
@@ -68,9 +69,12 @@ export function runCalibrationAnalysis(
   const overallHarmMap = new Map<string, number>();
 
   for (const r of reviews) {
-    const isAgree = r.verdict === 'fine' || (r.verdict as any) === 'AGREE';
-    const isUnsure = r.verdict === 'unsure' || (r.verdict as any) === 'UNSURE';
-    const isDisagree = r.verdict === 'hurt' || (r.verdict as any) === 'DISAGREE';
+    const isAgree =
+      isAgreementVerdict(r.verdict) ||
+      r.verdict === 'INCORRECT_HARMLESS' ||
+      r.verdict === 'COULD_HAVE_DELAYED_LONGER';
+    const isUnsure = isUncertainVerdict(r.verdict);
+    const isDisagree = isHarmfulVerdict(r.verdict);
 
     if (r.reasonCode) {
       if (!reasonMap.has(r.reasonCode)) {

@@ -59,3 +59,18 @@ export async function migratePlaintextIntegrationTokens(
     skipped,
   };
 }
+
+if (require.main === module) {
+  const prisma = new PrismaClient();
+  migratePlaintextIntegrationTokens(prisma)
+    .then((res) => {
+      console.log('Integration token migration complete:', res);
+    })
+    .catch((err) => {
+      console.error('Integration token migration failed:', err.message);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

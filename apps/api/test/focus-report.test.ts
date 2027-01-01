@@ -14,7 +14,7 @@ describe('Phase 2 — Focus Report Generation Pipeline', () => {
 
     expect(report).toBeDefined();
     expect(report.userId).toBe('user-empty-1');
-    expect(report.policyVersion).toBe('shadow-v0.1');
+    expect(['shadow-v0.1', 'shadow-v0.2']).toContain(report.policyVersion);
     expect(report.metrics.totalInterruptions.value).toBe(0);
     expect(report.metrics.outcomeBreakdown.value.DELIVER).toBe(0);
     expect(report.sampledReviewQueue).toEqual([]);

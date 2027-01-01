@@ -264,6 +264,39 @@ describe('Phase 1 Security, Privacy & Isolation Regression Suite', () => {
 
       await app.prisma.user.delete({ where: { id: user.id } });
     });
+
+    it('should reject passwords exceeding 72 UTF-8 bytes on registration', async () => {
+      const longPassword = 'a'.repeat(73);
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/register',
+        payload: {
+          email: `longpw-${Date.now()}@example.com`,
+          password: longPassword,
+          name: 'Long Password User',
+        },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('should enforce CSRF Origin validation for cookie-authenticated mutations', async () => {
+      const csrfRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/events',
+        headers: {
+          cookie: `iiq_token=${encodeURIComponent(tokenA)}`,
+          origin: 'https://evil.example.com',
+        },
+        payload: {
+          source: 'Slack',
+          sender: 'A',
+          title: 'T',
+          body: 'B',
+          category: 'social',
+        },
+      });
+      expect(csrfRes.statusCode).toBe(403);
+    });
   });
 
   // ==========================================
