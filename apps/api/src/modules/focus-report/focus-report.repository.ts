@@ -18,6 +18,17 @@ export class FocusReportRepository {
     });
   }
 
+  async getFocusSessions(userId: string, startAt: Date, endAt: Date) {
+    return this.prisma.focusSession.findMany({
+      where: {
+        userId,
+        startedAt: { lte: endAt },
+        plannedEndAt: { gte: startAt },
+      },
+      orderBy: { startedAt: 'asc' },
+    });
+  }
+
   async getEvents(userId: string, startAt: Date, endAt: Date) {
     return this.prisma.event.findMany({
       where: {

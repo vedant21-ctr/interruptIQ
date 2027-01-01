@@ -49,6 +49,7 @@ export function OnboardingPage() {
         defaultPolicyPreset: preset,
         preferredFocusMinutes,
         maximumDelayMinutes,
+        onboardingCompleted: true,
       });
       await apiClient.patch('/privacy/preferences', {
         integrationCollectionEnabled,
@@ -56,7 +57,7 @@ export function OnboardingPage() {
       });
       localStorage.setItem('iiq_onboarded', 'true');
       pushToast({ title: 'Workspace configured', variant: 'success' });
-      navigate('/');
+      navigate('/app');
     } catch (err: any) {
       pushToast({
         title: 'Failed to save preferences',

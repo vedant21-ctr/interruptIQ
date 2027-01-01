@@ -29,9 +29,17 @@ describe('Frontend Security & Settings Controls', () => {
     vi.mocked(apiClient.get).mockRejectedValue({ response: { status: 401 } });
   });
 
-  it('should render login form without prefilled credentials', async () => {
+  it('should render public homepage at / and unprefilled login form at /login', async () => {
+    window.history.pushState({}, '', '/');
     render(<App />);
+    expect(
+      await screen.findByRole('heading', {
+        name: /Protect your focus\. Never miss what matters\./i,
+      })
+    ).toBeInTheDocument();
 
+    window.history.pushState({}, '', '/login');
+    render(<App />);
     const emailInput = await screen.findByLabelText(/Work email/i);
     const passwordInput = screen.getByLabelText(/^Password$/i);
 

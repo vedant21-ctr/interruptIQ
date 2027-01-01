@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { Eye, EyeOff, Lock, UserPlus } from 'lucide-react';
 import { useAuth } from '../../app/providers/AuthProvider';
 import { Logo } from '../../components/navigation/Logo';
 import { Button, Card, Input } from '../../components/ui';
+import { usePageMeta } from '../../lib/seo';
 
 interface AuthFormValues {
   name: string;
@@ -11,9 +13,15 @@ interface AuthFormValues {
   password: string;
 }
 
-export function AuthPage() {
+export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'register' }) {
   const { login, register: registerUser, sessionNotice, clearSessionNotice } = useAuth();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  usePageMeta({
+    title: mode === 'login' ? 'Sign in — InterruptIQ' : 'Create account — InterruptIQ',
+    description: 'Sign in or create your InterruptIQ account.',
+    noIndex: true,
+  });
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -40,8 +48,10 @@ export function AuthPage() {
     try {
       if (mode === 'login') {
         await login(values.email.trim(), values.password);
+        navigate('/app');
       } else {
         await registerUser(values.name.trim(), values.email.trim(), values.password);
+        navigate('/app/onboarding');
       }
     } catch (err: any) {
       setServerError(
@@ -178,6 +188,16 @@ export function AuthPage() {
               )}
               {errors.password && (
                 <p className="text-[11px] text-[var(--status-danger)]">{errors.password.message}</p>
+              )}
+              {mode === 'login' && (
+                <div className="flex justify-end">
+                  <Link
+                    to="/forgot-password"
+                    className="text-[11px] text-[var(--accent-primary)] hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
               )}
             </div>
 

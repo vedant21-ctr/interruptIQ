@@ -275,15 +275,27 @@ export class FocusReportService {
     userSettingsOverride?: Partial<UserSettings>
   ) {
     const dbBlocks = await this.repository.getCalendarBlocks(userId, startAtDate, endAtDate);
-    const calendarBlocks: DerivedCalendarBlock[] = dbBlocks.map((b) => ({
-      id: b.providerEventId || b.id,
-      start: b.startAt.toISOString(),
-      end: b.endAt.toISOString(),
-      kind: (['ooo', 'meeting', 'focus_block', 'other'].includes(b.kind) ? b.kind : 'other') as
-        'ooo' | 'meeting' | 'focus_block' | 'other',
-      isBusy: b.isBusy,
-      attendeeCount: b.attendeeCount,
-    }));
+    const dbFocusSessions =
+      (await this.repository.getFocusSessions?.(userId, startAtDate, endAtDate)) || [];
+    const calendarBlocks: DerivedCalendarBlock[] = [
+      ...dbBlocks.map((b) => ({
+        id: b.providerEventId || b.id,
+        start: b.startAt.toISOString(),
+        end: b.endAt.toISOString(),
+        kind: (['ooo', 'meeting', 'focus_block', 'other'].includes(b.kind) ? b.kind : 'other') as
+          'ooo' | 'meeting' | 'focus_block' | 'other',
+        isBusy: b.isBusy,
+        attendeeCount: b.attendeeCount,
+      })),
+      ...dbFocusSessions.map((fs: any) => ({
+        id: `focus-session:${fs.id}`,
+        start: fs.startedAt.toISOString(),
+        end: (fs.endedAt || fs.plannedEndAt).toISOString(),
+        kind: 'focus_block' as const,
+        isBusy: true,
+        attendeeCount: 1,
+      })),
+    ];
 
     const dbEvents = await this.repository.getEvents(userId, startAtDate, endAtDate);
     const interruptions: InterruptionRecord[] = dbEvents.map((e) => {

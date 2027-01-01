@@ -18,15 +18,15 @@ import { useTheme } from '../../app/providers/ThemeProvider';
 import { apiClient } from '../../lib/api';
 
 const NAV_COMMANDS = [
-  { label: 'Overview', path: '/', icon: LayoutDashboard },
-  { label: 'Inbox', path: '/inbox', icon: Inbox },
-  { label: 'Focus Workspace', path: '/focus', icon: Timer },
-  { label: 'Timeline', path: '/timeline', icon: Clock },
-  { label: 'Insights', path: '/insights', icon: BarChart3 },
-  { label: 'Attention Replay', path: '/replay', icon: Activity },
-  { label: 'Policies', path: '/policies', icon: Sliders },
-  { label: 'Integrations', path: '/integrations', icon: Link2 },
-  { label: 'Settings', path: '/settings', icon: Settings },
+  { label: 'Overview', path: '/app', icon: LayoutDashboard },
+  { label: 'Inbox', path: '/app/inbox', icon: Inbox },
+  { label: 'Focus Workspace', path: '/app/focus', icon: Timer },
+  { label: 'Timeline', path: '/app/timeline', icon: Clock },
+  { label: 'Insights', path: '/app/insights', icon: BarChart3 },
+  { label: 'Attention Replay', path: '/app/replay', icon: Activity },
+  { label: 'Policies', path: '/app/policies', icon: Sliders },
+  { label: 'Integrations', path: '/app/integrations', icon: Link2 },
+  { label: 'Settings', path: '/app/settings', icon: Settings },
 ];
 
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -132,7 +132,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               {eventResults.map((evt) => (
                 <button
                   key={evt.id}
-                  onClick={() => go('/inbox')}
+                  onClick={() => go('/app/inbox')}
                   className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left hover:bg-[var(--bg-elevated)] cursor-pointer"
                 >
                   <span className="truncate text-[var(--text-primary)]">{evt.title}</span>

@@ -4,7 +4,7 @@
 
 - **Node.js:** `24 LTS` (see `.nvmrc`; `>=24.0.0` supported)
 - **pnpm:** `9.15.9` (`packageManager` in root `package.json`)
-- **PostgreSQL 15** & **Redis 7** (provided via `docker-compose.yml`)
+- **PostgreSQL 15**, **Redis 7**, and **Mailpit** (provided via `docker-compose.yml` for local DB, queues, and SMTP capture on `localhost:1025` / Web UI `http://localhost:8025`)
 
 ## Installation Steps
 
@@ -20,10 +20,10 @@
    cp .env.example .env
    ```
 
-3. Start PostgreSQL and Redis:
+3. Start PostgreSQL, Redis, and Mailpit:
 
    ```bash
-   docker compose up -d postgres redis
+   docker compose up -d postgres redis mailpit
    ```
 
 4. Generate Prisma client and apply migrations to the development database:
@@ -77,6 +77,7 @@ curl http://localhost:3001/health
 curl http://localhost:3001/ready
 curl http://localhost:3001/live
 curl -I http://localhost:80/
+curl -I http://localhost:8025/
 ```
 
 ## Troubleshooting

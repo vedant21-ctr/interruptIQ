@@ -26,17 +26,18 @@ import { useAuth } from '../providers/AuthProvider';
 import { useTheme } from '../providers/ThemeProvider';
 import { apiClient } from '../../lib/api';
 import { cn } from '../../lib/cn';
+import { usePageMeta } from '../../lib/seo';
 
 export const PRIMARY_NAV = [
-  { label: 'Overview', path: '/', icon: LayoutDashboard },
-  { label: 'Inbox', path: '/inbox', icon: Inbox },
-  { label: 'Focus', path: '/focus', icon: Timer },
-  { label: 'Timeline', path: '/timeline', icon: Clock },
-  { label: 'Insights', path: '/insights', icon: BarChart3 },
-  { label: 'Attention Replay', path: '/replay', icon: Activity },
-  { label: 'Policies', path: '/policies', icon: Sliders },
-  { label: 'Integrations', path: '/integrations', icon: Link2 },
-  { label: 'Settings', path: '/settings', icon: Settings },
+  { label: 'Overview', path: '/app', icon: LayoutDashboard },
+  { label: 'Inbox', path: '/app/inbox', icon: Inbox },
+  { label: 'Focus', path: '/app/focus', icon: Timer },
+  { label: 'Timeline', path: '/app/timeline', icon: Clock },
+  { label: 'Insights', path: '/app/insights', icon: BarChart3 },
+  { label: 'Attention Replay', path: '/app/replay', icon: Activity },
+  { label: 'Policies', path: '/app/policies', icon: Sliders },
+  { label: 'Integrations', path: '/app/integrations', icon: Link2 },
+  { label: 'Settings', path: '/app/settings', icon: Settings },
 ];
 
 export function AppShell() {
@@ -72,6 +73,11 @@ export function AppShell() {
   }, [location.pathname]);
 
   const currentNav = PRIMARY_NAV.find((n) => n.path === location.pathname) || PRIMARY_NAV[0];
+  usePageMeta({
+    title: `${currentNav.label} — InterruptIQ`,
+    description: 'InterruptIQ authenticated attention intelligence workspace.',
+    noIndex: true,
+  });
   const connectedCount = Array.isArray(integrationsData)
     ? integrationsData.filter((c: any) =>
         ['CONNECTED', 'SYNCING', 'PARTIALLY_SYNCED'].includes(c.status)
@@ -106,7 +112,7 @@ export function AppShell() {
               <NavLink
                 key={item.path}
                 to={item.path}
-                end={item.path === '/'}
+                end={item.path === '/app'}
                 className={({ isActive }) =>
                   cn(
                     'flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors',
@@ -126,7 +132,7 @@ export function AppShell() {
         <div className="p-3 border-t border-[var(--border-subtle)] space-y-2.5">
           {!collapsed && (
             <NavLink
-              to="/integrations"
+              to="/app/integrations"
               className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[11px]"
             >
               <span className="text-[var(--text-secondary)]">Integrations</span>
@@ -183,7 +189,7 @@ export function AppShell() {
                     <NavLink
                       key={item.path}
                       to={item.path}
-                      end={item.path === '/'}
+                      end={item.path === '/app'}
                       className={({ isActive }) =>
                         cn(
                           'flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium',
@@ -268,18 +274,18 @@ export function AppShell() {
           className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/95 backdrop-blur flex items-center justify-around px-2"
         >
           {[
-            { label: 'Overview', path: '/', icon: LayoutDashboard },
-            { label: 'Inbox', path: '/inbox', icon: Inbox },
-            { label: 'Focus', path: '/focus', icon: Timer },
-            { label: 'Insights', path: '/insights', icon: BarChart3 },
-            { label: 'Settings', path: '/settings', icon: Settings },
+            { label: 'Overview', path: '/app', icon: LayoutDashboard },
+            { label: 'Inbox', path: '/app/inbox', icon: Inbox },
+            { label: 'Focus', path: '/app/focus', icon: Timer },
+            { label: 'Insights', path: '/app/insights', icon: BarChart3 },
+            { label: 'Settings', path: '/app/settings', icon: Settings },
           ].map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
                 key={item.path}
                 to={item.path}
-                end={item.path === '/'}
+                end={item.path === '/app'}
                 className={({ isActive }) =>
                   cn(
                     'flex flex-col items-center gap-0.5 px-2 py-1 rounded-md text-[10px] font-medium',

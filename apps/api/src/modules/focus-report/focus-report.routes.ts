@@ -68,6 +68,7 @@ const UpdateAttentionPreferencesSchema = z.object({
   incidentChannelKeywords: z.array(z.string().min(1)).max(50).optional(),
   recoveryMinutesAssumption: z.number().int().min(1).max(120).optional(),
   defaultPolicyPreset: PolicyPresetSchema.optional(),
+  onboardingCompleted: z.boolean().optional(),
 });
 
 export async function focusReportRoutes(fastify: FastifyInstance) {

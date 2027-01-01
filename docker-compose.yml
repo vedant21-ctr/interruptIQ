@@ -43,6 +43,9 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost,http://localhost:5173}
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost}
       - REDIS_URL=redis://redis:6379
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_FROM=${SMTP_FROM:-InterruptIQ <no-reply@interruptiq.local>}
       - NODE_ENV=production
     command: sh -c "prisma migrate deploy --schema=apps/api/prisma/schema.prisma && node apps/api/dist/index.js"
     depends_on:
@@ -68,6 +71,9 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost,http://localhost:5173}
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost}
       - REDIS_URL=redis://redis:6379
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_FROM=${SMTP_FROM:-InterruptIQ <no-reply@interruptiq.local>}
       - NODE_ENV=production
       - WORKER_CONCURRENCY=4
     command: sh -c "node apps/api/dist/worker.js"
@@ -97,6 +103,18 @@ services:
       - '80:80'
     depends_on:
       - api
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: interrupt-iq-mailpit
+    ports:
+      - '1025:1025'
+      - '8025:8025'
+    healthcheck:
+      test: ['CMD', 'wget', '--no-verbose', '--tries=1', '--spider', 'http://127.0.0.1:8025/livez']
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
 volumes:
   pgdata:

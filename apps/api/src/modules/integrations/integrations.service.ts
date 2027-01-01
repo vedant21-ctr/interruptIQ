@@ -512,7 +512,17 @@ export class IntegrationsService {
       return { accepted: true, matchedUsers: connections.length, persisted: 0, duplicate: false };
     }
 
-    const authedUsers: string[] = Array.isArray(payload.authed_users) ? payload.authed_users : [];
+    // Support modern Slack Events API `authorizations` array as well as legacy `authed_users`
+    const modernAuthUsers: string[] = Array.isArray(payload.authorizations)
+      ? payload.authorizations
+          .filter((a: any) => !a?.team_id || a.team_id === teamId)
+          .map((a: any) => a?.user_id)
+          .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+      : [];
+    const legacyAuthUsers: string[] = Array.isArray(payload.authed_users)
+      ? payload.authed_users
+      : [];
+    const authedUsers: string[] = modernAuthUsers.length > 0 ? modernAuthUsers : legacyAuthUsers;
     const isPrivateOrDm =
       ['im', 'mpim', 'private'].includes(msg.channel_type) ||
       /^[DG]/.test(String(msg.channel || ''));

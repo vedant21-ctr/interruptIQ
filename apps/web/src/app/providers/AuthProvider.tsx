@@ -7,6 +7,8 @@ export interface AuthUser {
   email: string;
   name: string;
   image?: string | null;
+  emailVerified?: boolean;
+  onboardingCompleted?: boolean;
 }
 
 interface AuthContextValue {
@@ -68,7 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSessionNotice(null);
     const res = await apiClient.post('/auth/register', { name, email, password });
     queryClient.clear();
-    setUser(res.data.user);
+    setUser({ ...res.data.user, onboardingCompleted: false });
   };
 
   const logout = async () => {

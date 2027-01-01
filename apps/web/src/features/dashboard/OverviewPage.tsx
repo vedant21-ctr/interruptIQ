@@ -88,13 +88,13 @@ export function OverviewPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Link to="/focus">
+          <Link to="/app/focus">
             <Button variant="secondary" size="sm">
               <Timer className="w-3.5 h-3.5" />
               {activeSession ? 'Active Focus Session' : 'Start Focus Session'}
             </Button>
           </Link>
-          <Link to="/onboarding">
+          <Link to="/app/onboarding">
             <Button variant="ghost" size="sm">
               Setup Guide
             </Button>
@@ -117,7 +117,7 @@ export function OverviewPage() {
               </div>
             </div>
           </div>
-          <Link to="/integrations">
+          <Link to="/app/integrations">
             <Button size="sm" variant="secondary">
               <Link2 className="w-3.5 h-3.5" /> Manage Integrations
             </Button>
@@ -197,7 +197,7 @@ export function OverviewPage() {
               Recent Events &amp; Recommendations
             </h3>
             <Link
-              to="/inbox"
+              to="/app/inbox"
               className="text-xs text-[var(--accent-primary)] hover:underline flex items-center gap-1"
             >
               Open Inbox <ArrowRight className="w-3 h-3" />
@@ -209,7 +209,7 @@ export function OverviewPage() {
               title="No observed events yet"
               description="Connect Slack or Google Calendar to analyze real incoming messages and meetings."
               action={
-                <Link to="/integrations">
+                <Link to="/app/integrations">
                   <Button size="sm">Connect an integration</Button>
                 </Link>
               }
@@ -282,7 +282,7 @@ export function OverviewPage() {
 
           <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs">
             <span className="text-[var(--text-secondary)]">Compare policies on your data</span>
-            <Link to="/replay">
+            <Link to="/app/replay">
               <Button size="sm" variant="secondary">
                 <Activity className="w-3.5 h-3.5" /> Replay
               </Button>

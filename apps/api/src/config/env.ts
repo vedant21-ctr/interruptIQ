@@ -56,6 +56,14 @@ const baseEnvSchema = z.object({
   FRONTEND_URL: z.string().url().default('http://localhost:5173'),
   ALLOWED_ORIGINS: z.string().optional(),
 
+  // Transactional Email (SMTP / Mailpit in dev)
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: intFromEnv(1025),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().default('InterruptIQ <no-reply@interruptiq.local>'),
+  SMTP_SECURE: boolFromEnv(false),
+
   // Integrations OAuth credentials
   SLACK_CLIENT_ID: z.string().optional(),
   SLACK_CLIENT_SECRET: z.string().optional(),

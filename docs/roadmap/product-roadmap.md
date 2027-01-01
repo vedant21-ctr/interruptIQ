@@ -24,4 +24,9 @@
 ## Phase 4: Frontend Architecture & UI/UX Redesign
 
 - **Authenticated SaaS Application (Complete):** Upgraded to Vite 6 & Vitest 3 (0 critical advisories), added `FocusSession` DB model & `/api/v1/focus-sessions`, refactored `apps/web` to React Router v7 + TanStack Query v5 + Dark/Light design tokens, built `AppShell` + `Cmd/Ctrl+K` Command Palette, and implemented Auth, Onboarding, Overview, Unified Inbox, Focus Workspace, Timeline, Insights, Attention Replay, Policies, Integrations, and Settings & Privacy Center.
-- **Upcoming:** Live Slack/Google OAuth verification with real credentials, **GitHub**, **Gmail**, **VS Code**, and **Linear** adapters, neural embeddings + multilingual NLP, natural-language automation policies, and public product landing page.
+
+## Phase 5: Public Product Website & Account Lifecycle (Complete)
+
+- **Public SaaS Website:** Editorial homepage, `/features`, `/how-it-works`, `/integrations`, `/privacy`, `/security`, `/faq`, SEO (`robots.txt`, `sitemap.xml`, `usePageMeta`), and clean separation from `/app/*`.
+- **Full Account Lifecycle:** Transactional email via `MailService` (Mailpit locally, SMTP in prod), SHA-256 single-use email verification & password reset tokens, session revocation, normalized data export, and confirmed account deletion.
+- **Upcoming:** Live Slack/Google OAuth verification with real credentials, **GitHub**, **Gmail**, **VS Code**, and **Linear** adapters, neural embeddings + multilingual NLP, and natural-language automation policies.
