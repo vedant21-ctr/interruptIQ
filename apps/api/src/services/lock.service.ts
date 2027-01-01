@@ -31,8 +31,8 @@ export class LockService {
 
     const token = randomUUID();
 
-    // Use atomic SET with NX (only if not exists) and PX (expire time in ms)
-    const result = await client.set(key, token, 'NX', 'PX', ttlMs);
+    // Use atomic SET with PX (expire time in ms) and NX (only if not exists)
+    const result = await client.set(key, token, 'PX', ttlMs, 'NX');
 
     if (result === 'OK') {
       return { key, token, ttlMs };

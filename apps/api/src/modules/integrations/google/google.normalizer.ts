@@ -33,7 +33,12 @@ export function normalizeGoogleCalendarEvent(
   const startIso =
     payload.start?.dateTime || (payload.start?.date ? `${payload.start.date}T00:00:00Z` : null);
   const endIso =
-    payload.end?.dateTime || (payload.end?.date ? `${payload.end.date}T23:59:59Z` : null);
+    payload.end?.dateTime ||
+    (payload.end?.date
+      ? payload.end.date === payload.start?.date
+        ? `${payload.end.date}T23:59:59Z`
+        : `${payload.end.date}T00:00:00Z`
+      : null);
 
   if (!startIso || !endIso) {
     return null; // Skip invalid timing bounds

@@ -1,4 +1,13 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
+import {
+  evaluateShadowPolicy,
+  inferFocusStateWithReason,
+  IntegrationConnectionStatus,
+  IntegrationSyncState,
+  InterruptionRecord,
+  SupportedIntegrationProvider,
+  UserSettings,
+} from '@interrupt-iq/shared';
 import { ConnectionStatusDto } from './integration.interface';
 import { decryptToken, encryptToken } from '../../services/crypto.service';
 
@@ -11,13 +20,18 @@ export class IntegrationsRepository {
 
   async upsertConnection(data: {
     userId: string;
-    provider: 'slack' | 'google';
+    provider: SupportedIntegrationProvider;
     providerAccountId?: string;
+    workspaceExternalId?: string;
+    enterpriseId?: string;
+    accountLabel?: string;
     accessToken: string;
     refreshToken?: string;
     expiresAt?: Date;
     scopes: string[];
-    status?: string;
+    status?: IntegrationConnectionStatus;
+    syncCursor?: string | null;
+    syncState?: IntegrationSyncState | null;
   }): Promise<any> {
     const encryptedAccess = encryptToken(data.accessToken);
     const encryptedRefresh = data.refreshToken ? encryptToken(data.refreshToken) : undefined;
@@ -33,27 +47,39 @@ export class IntegrationsRepository {
         userId: data.userId,
         provider: data.provider,
         providerAccountId: data.providerAccountId || null,
+        workspaceExternalId: data.workspaceExternalId || null,
+        enterpriseId: data.enterpriseId || null,
+        accountLabel: data.accountLabel || null,
         accessToken: encryptedAccess,
         refreshToken: encryptedRefresh || null,
         expiresAt: data.expiresAt || null,
         scopes: data.scopes,
-        status: data.status || 'connected',
+        status: data.status || 'CONNECTED',
+        syncCursor: data.syncCursor ?? null,
+        syncState: (data.syncState as Prisma.InputJsonValue) ?? Prisma.JsonNull,
         lastSyncedAt: new Date(),
       },
       update: {
         providerAccountId: data.providerAccountId || undefined,
+        workspaceExternalId: data.workspaceExternalId || undefined,
+        enterpriseId: data.enterpriseId || undefined,
+        accountLabel: data.accountLabel || undefined,
         accessToken: encryptedAccess,
         refreshToken: encryptedRefresh,
         expiresAt: data.expiresAt || undefined,
         scopes: data.scopes,
-        status: data.status || 'connected',
-        lastSyncedAt: new Date(),
+        status: data.status || 'CONNECTED',
+        ...(data.syncCursor !== undefined ? { syncCursor: data.syncCursor } : {}),
+        ...(data.syncState !== undefined
+          ? { syncState: (data.syncState as Prisma.InputJsonValue) ?? Prisma.JsonNull }
+          : {}),
         errorMessage: null,
+        lastErrorCode: null,
       },
     });
   }
 
-  async findConnection(userId: string, provider: 'slack' | 'google'): Promise<any> {
+  async findConnection(userId: string, provider: SupportedIntegrationProvider): Promise<any> {
     const conn = await this.prisma.integrationConnection.findUnique({
       where: {
         userId_provider: {
@@ -71,28 +97,116 @@ export class IntegrationsRepository {
     };
   }
 
-  async findAllConnections(userId: string): Promise<ConnectionStatusDto[]> {
+  async findRawConnectionStatus(
+    userId: string,
+    provider: SupportedIntegrationProvider
+  ): Promise<string | null> {
+    const conn = await this.prisma.integrationConnection.findUnique({
+      where: { userId_provider: { userId, provider } },
+      select: { status: true },
+    });
+    return conn?.status ?? null;
+  }
+
+  async findActiveSlackConnectionsByTeam(
+    workspaceExternalId: string,
+    enterpriseId?: string
+  ): Promise<
+    Array<{
+      userId: string;
+      providerAccountId: string | null;
+      workspaceExternalId: string | null;
+      status: string;
+      scopes: string[];
+    }>
+  > {
+    return this.prisma.integrationConnection.findMany({
+      where: {
+        provider: 'slack',
+        status: { in: ['CONNECTED', 'connected', 'SYNCING', 'syncing', 'PARTIALLY_SYNCED'] },
+        OR: [{ workspaceExternalId }, ...(enterpriseId ? [{ enterpriseId }] : [])],
+      },
+      select: {
+        userId: true,
+        providerAccountId: true,
+        workspaceExternalId: true,
+        status: true,
+        scopes: true,
+      },
+    });
+  }
+
+  async findAllConnections(
+    userId: string,
+    configMap: Record<
+      SupportedIntegrationProvider,
+      { configured: boolean; setupInstructions: string }
+    >
+  ): Promise<ConnectionStatusDto[]> {
     const connections = await this.prisma.integrationConnection.findMany({
       where: { userId },
     });
+    const byProvider = new Map(connections.map((c) => [c.provider, c]));
 
-    return connections.map((c) => ({
-      provider: c.provider as 'slack' | 'google',
-      status: c.status as any,
-      providerAccountId: c.providerAccountId,
-      scopes: c.scopes,
-      lastSyncedAt: c.lastSyncedAt ? c.lastSyncedAt.toISOString() : null,
-      pausedAt: c.pausedAt ? c.pausedAt.toISOString() : null,
-      errorMessage: c.errorMessage,
-      createdAt: c.createdAt.toISOString(),
-    }));
+    const providers: SupportedIntegrationProvider[] = ['slack', 'google'];
+    return providers.map((provider) => {
+      const cfg = configMap[provider];
+      const c = byProvider.get(provider);
+
+      if (!c) {
+        return {
+          provider,
+          configured: cfg.configured,
+          status: cfg.configured ? 'NOT_CONNECTED' : 'NOT_CONFIGURED',
+          providerAccountId: null,
+          workspaceExternalId: null,
+          enterpriseId: null,
+          accountLabel: null,
+          scopes: [],
+          lastSyncedAt: null,
+          pausedAt: null,
+          errorMessage: null,
+          lastErrorCode: null,
+          syncState: null,
+          createdAt: null,
+          setupInstructions: cfg.configured ? undefined : cfg.setupInstructions,
+        };
+      }
+
+      const normalizedStatus = (
+        c.status || 'CONNECTED'
+      ).toUpperCase() as IntegrationConnectionStatus;
+      return {
+        provider,
+        configured: cfg.configured,
+        status: normalizedStatus,
+        providerAccountId: c.providerAccountId,
+        workspaceExternalId: c.workspaceExternalId,
+        enterpriseId: c.enterpriseId,
+        accountLabel: c.accountLabel,
+        scopes: c.scopes,
+        lastSyncedAt: c.lastSyncedAt ? c.lastSyncedAt.toISOString() : null,
+        pausedAt: c.pausedAt ? c.pausedAt.toISOString() : null,
+        errorMessage: c.errorMessage,
+        lastErrorCode: c.lastErrorCode,
+        syncState: (c.syncState as IntegrationSyncState) ?? null,
+        createdAt: c.createdAt.toISOString(),
+        setupInstructions: cfg.configured ? undefined : cfg.setupInstructions,
+      };
+    });
   }
 
   async updateConnectionStatus(
     userId: string,
-    provider: 'slack' | 'google',
-    status: 'connected' | 'syncing' | 'paused' | 'error' | 'disconnected',
-    errorMessage?: string
+    provider: SupportedIntegrationProvider,
+    status: IntegrationConnectionStatus,
+    options?: {
+      errorMessage?: string | null;
+      lastErrorCode?: string | null;
+      syncCursor?: string | null;
+      syncState?: IntegrationSyncState | null;
+      lastSyncedAt?: Date;
+    }
   ): Promise<any> {
     return this.prisma.integrationConnection.update({
       where: {
@@ -103,14 +217,20 @@ export class IntegrationsRepository {
       },
       data: {
         status,
-        errorMessage: errorMessage || null,
-        pausedAt: status === 'paused' ? new Date() : null,
+        errorMessage: options?.errorMessage ?? null,
+        lastErrorCode: options?.lastErrorCode ?? null,
+        pausedAt: status === 'PAUSED' ? new Date() : null,
+        ...(options?.lastSyncedAt ? { lastSyncedAt: options.lastSyncedAt } : {}),
+        ...(options?.syncCursor !== undefined ? { syncCursor: options.syncCursor } : {}),
+        ...(options?.syncState !== undefined
+          ? { syncState: (options.syncState as Prisma.InputJsonValue) ?? Prisma.JsonNull }
+          : {}),
         updatedAt: new Date(),
       },
     });
   }
 
-  async deleteConnection(userId: string, provider: 'slack' | 'google'): Promise<any> {
+  async deleteConnection(userId: string, provider: SupportedIntegrationProvider): Promise<any> {
     return this.prisma.integrationConnection.deleteMany({
       where: {
         userId,
@@ -127,38 +247,179 @@ export class IntegrationsRepository {
     category: string;
     source: string;
     priority: string;
+    providerEventId?: string;
+    deliveryId?: string;
+    ingestionMode?: 'manual' | 'webhook' | 'historical_sync' | 'incremental_sync';
     payload?: any;
     metadata?: any;
     timestamp: Date;
-  }): Promise<any> {
-    // Idempotent deduplication check using providerEventId in metadata
-    if (data.metadata?.providerEventId) {
-      const existing = await this.prisma.event.findFirst({
+  }): Promise<{ event: any; created: boolean }> {
+    const providerEventId = data.providerEventId || data.metadata?.providerEventId || null;
+
+    if (providerEventId) {
+      const existing = await this.prisma.event.findUnique({
         where: {
-          userId: data.userId,
-          metadata: {
-            path: ['providerEventId'],
-            equals: data.metadata.providerEventId,
+          userId_providerEventId: {
+            userId: data.userId,
+            providerEventId,
           },
         },
       });
-      if (existing) return existing;
+      if (existing) {
+        return { event: existing, created: false };
+      }
     }
 
-    return this.prisma.event.create({
-      data: {
-        userId: data.userId,
-        title: data.title,
-        body: data.body, // Safe normalized description (NO raw message text)
-        sender: data.sender,
-        category: data.category,
-        source: data.source,
-        priority: data.priority,
-        payload: data.payload || null,
-        metadata: data.metadata || null,
-        timestamp: data.timestamp,
+    try {
+      const created = await this.prisma.event.create({
+        data: {
+          userId: data.userId,
+          title: data.title,
+          body: data.body, // Safe normalized summary only (NO raw message text)
+          sender: data.sender,
+          category: data.category,
+          source: data.source,
+          priority: data.priority,
+          status: 'processed',
+          providerEventId,
+          deliveryId: data.deliveryId || null,
+          ingestionMode: data.ingestionMode || 'historical_sync',
+          payload: data.payload || Prisma.JsonNull,
+          metadata: data.metadata || Prisma.JsonNull,
+          timestamp: data.timestamp,
+        },
+      });
+      return { event: created, created: true };
+    } catch (err: any) {
+      // Atomic race recovery for concurrent duplicate webhook + history sync
+      if (err?.code === 'P2002' && providerEventId) {
+        const existing = await this.prisma.event.findUnique({
+          where: {
+            userId_providerEventId: {
+              userId: data.userId,
+              providerEventId,
+            },
+          },
+        });
+        if (existing) {
+          return { event: existing, created: false };
+        }
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Persists a normalized interruption AND evaluates it with Attention Engine v0.2
+   * (read-only shadow policy, no live notifications emitted).
+   */
+  async persistNormalizedInterruptionWithDecision(
+    item: InterruptionRecord,
+    options: {
+      ingestionMode: 'webhook' | 'historical_sync' | 'incremental_sync';
+      deliveryId?: string;
+    }
+  ): Promise<{ eventId: string; created: boolean }> {
+    const { event, created } = await this.createNormalizedEvent({
+      userId: item.userId,
+      title: `Slack ${item.channelType} (${item.mentionType})`,
+      body: `Mention: ${item.mentionType}, Urgency: ${item.hasUrgencySignal}`,
+      sender: item.senderId,
+      category: item.hasUrgencySignal || item.isIncidentChannel ? 'urgent' : 'social',
+      source: 'Slack',
+      priority: item.hasUrgencySignal || item.isIncidentChannel ? 'high' : 'medium',
+      providerEventId: item.id,
+      deliveryId: options.deliveryId,
+      ingestionMode: options.ingestionMode,
+      metadata: {
+        providerEventId: item.id,
+        channelType: item.channelType,
+        mentionType: item.mentionType,
+        slackPermalink: item.slackPermalink,
+        hasUrgencySignal: item.hasUrgencySignal,
+        isIncidentChannel: item.isIncidentChannel ?? false,
+        senderTier: item.senderTier,
+        ingestionMode: options.ingestionMode,
+      },
+      timestamp: new Date(item.receivedAt),
+    });
+
+    if (!created) {
+      return { eventId: event.id, created: false };
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: item.userId },
+      select: { attentionPreferences: true },
+    });
+    const rawPrefs = (user?.attentionPreferences as Record<string, any>) || {};
+    const settings: UserSettings = {
+      userId: item.userId,
+      workingHours: {
+        start: rawPrefs.workingHours?.start || '09:00',
+        end: rawPrefs.workingHours?.end || '18:00',
+        tz: rawPrefs.timezone || 'UTC',
+      },
+      workingDays: Array.isArray(rawPrefs.workingDays) ? rawPrefs.workingDays : [1, 2, 3, 4, 5],
+      breakPeriods: Array.isArray(rawPrefs.breakPeriods) ? rawPrefs.breakPeriods : [],
+      preferredFocusMinutes: rawPrefs.preferredFocusMinutes ?? 90,
+      maximumDelayMinutes: rawPrefs.maximumDelayMinutes ?? 60,
+      recoveryMinutesAssumption: rawPrefs.recoveryMinutesAssumption ?? 10,
+      quietWindowThresholdMinutes: 45,
+      urgencyKeywords: ['URGENT', 'ASAP', 'BLOCKER', 'CRITICAL'],
+      vipUserIds: Array.isArray(rawPrefs.prioritySenders) ? rawPrefs.prioritySenders : [],
+      vipSenders: Array.isArray(rawPrefs.prioritySenders) ? rawPrefs.prioritySenders : [],
+      priorityChannels: Array.isArray(rawPrefs.priorityChannels) ? rawPrefs.priorityChannels : [],
+      incidentChannelKeywords: Array.isArray(rawPrefs.incidentChannelKeywords)
+        ? rawPrefs.incidentChannelKeywords
+        : ['incident', 'oncall'],
+      batchWindows: ['11:30', '16:30'],
+      policyPreset: rawPrefs.defaultPolicyPreset || 'BALANCED',
+    };
+
+    const eventTs = new Date(item.receivedAt).getTime();
+    const windowStart = new Date(eventTs - 12 * 3600 * 1000);
+    const windowEnd = new Date(eventTs + 12 * 3600 * 1000);
+    const blocks = await this.prisma.calendarBlock.findMany({
+      where: {
+        userId: item.userId,
+        startAt: { lte: windowEnd },
+        endAt: { gte: windowStart },
       },
     });
+
+    const mappedBlocks = blocks.map((b) => ({
+      id: b.providerEventId,
+      start: b.startAt.toISOString(),
+      end: b.endAt.toISOString(),
+      kind: b.kind as any,
+      isBusy: b.isBusy,
+      attendeeCount: b.attendeeCount,
+    }));
+
+    const focusInference = inferFocusStateWithReason(mappedBlocks, null, item.receivedAt, settings);
+    const shadowDecision = evaluateShadowPolicy(item, focusInference.state, settings);
+
+    const mappedDecision = shadowDecision.outcome === 'DELIVER' ? 'NOTIFY NOW' : 'DELAY';
+
+    await this.prisma.decision.upsert({
+      where: { eventId: event.id },
+      create: {
+        eventId: event.id,
+        decision: mappedDecision,
+        reason: `${shadowDecision.explanation || shadowDecision.reasonCode} (wouldDeliverAt=${shadowDecision.wouldDeliverAt})`,
+        confidence: shadowDecision.outcome === 'DELIVER' ? 0.9 : 0.82,
+        signalsUsed: [
+          `policyVersion:${shadowDecision.policyVersion}`,
+          `focusState:${focusInference.state}`,
+          `outcome:${shadowDecision.outcome}`,
+          shadowDecision.reasonCode,
+        ],
+      },
+      update: {},
+    });
+
+    return { eventId: event.id, created: true };
   }
 
   async upsertCalendarBlock(data: {
@@ -199,6 +460,17 @@ export class IntegrationsRepository {
     });
   }
 
+  async deleteCalendarBlocks(userId: string, providerEventIds: string[]): Promise<number> {
+    if (providerEventIds.length === 0) return 0;
+    const res = await this.prisma.calendarBlock.deleteMany({
+      where: {
+        userId,
+        providerEventId: { in: providerEventIds },
+      },
+    });
+    return res.count;
+  }
+
   async findCalendarBlocks(userId: string, timeRange?: { start: Date; end: Date }): Promise<any[]> {
     const where: any = { userId };
     if (timeRange) {
@@ -217,9 +489,9 @@ export class IntegrationsRepository {
       select: { privacyPreferences: true },
     });
     const prefs = user?.privacyPreferences as Record<string, unknown> | null | undefined;
-    if (prefs && typeof prefs.integrationCollectionEnabled === 'boolean') {
-      return prefs.integrationCollectionEnabled;
-    }
+    if (!prefs) return true;
+    if (prefs.integrationCollectionEnabled === false) return false;
+    if (prefs.analysisPaused === true) return false;
     return true;
   }
 }

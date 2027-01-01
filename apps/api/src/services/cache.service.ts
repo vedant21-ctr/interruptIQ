@@ -3,7 +3,7 @@ import { env } from '../config/env';
 import { logger } from '../config/logger';
 
 export class CacheService {
-  private redis: Redis.Redis | null = null;
+  private redis: Redis | null = null;
   private fallbackCache: Map<string, { value: string; expiresAt: number }> = new Map();
   private isRedisHealthy = false;
 
@@ -56,7 +56,7 @@ export class CacheService {
     }
   }
 
-  getRedisClient(): Redis.Redis | null {
+  getRedisClient(): Redis | null {
     return this.isRedisHealthy ? this.redis : null;
   }
 

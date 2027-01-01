@@ -220,11 +220,11 @@ describe('Focus Report Integration Layer Foundation', () => {
         userId: string,
         provider: string,
         status: string,
-        msg: string
+        opts?: { errorMessage?: string } | string
       ) => {
-        if (status === 'error') {
+        if (status === 'ERROR' || status === 'error' || status === 'REAUTHORIZATION_REQUIRED') {
           errorStatusSet = true;
-          errorMessageSaved = msg;
+          errorMessageSaved = typeof opts === 'string' ? opts : opts?.errorMessage || '';
         }
       },
     };

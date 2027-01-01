@@ -7,6 +7,7 @@ import {
   EvaluationDimensionAggregationItem,
   EvaluationSummary,
   FocusReport,
+  FocusReportDataAvailability,
   HarmCategory,
   HarmCategoryAggregationItem,
   inferFocusState,
@@ -203,9 +204,20 @@ function mapDbReviewToDomain(r: any, fallbackUserId: string): DecisionReview {
 
 export class FocusReportService {
   private repository: FocusReportRepository;
+  private dataAvailabilityProvider?: (
+    userId: string,
+    totalEvents: number
+  ) => Promise<FocusReportDataAvailability>;
 
-  constructor(repository: FocusReportRepository) {
+  constructor(
+    repository: FocusReportRepository,
+    dataAvailabilityProvider?: (
+      userId: string,
+      totalEvents: number
+    ) => Promise<FocusReportDataAvailability>
+  ) {
     this.repository = repository;
+    this.dataAvailabilityProvider = dataAvailabilityProvider;
   }
 
   async getAttentionPreferences(userId: string): Promise<{
@@ -329,11 +341,20 @@ export class FocusReportService {
       options?.userSettings
     );
 
-    return runReplaySimulator(calendarBlocks, interruptions, reviews, config, {
+    const report = runReplaySimulator(calendarBlocks, interruptions, reviews, config, {
       periodStart: startAtIso,
       periodEnd: endAtIso,
       policyConfig: options?.preset ? { preset: options.preset } : undefined,
     });
+
+    if (this.dataAvailabilityProvider) {
+      report.dataAvailability = await this.dataAvailabilityProvider(
+        userId,
+        report.metrics.totalInterruptions.value ?? 0
+      );
+    }
+
+    return report;
   }
 
   async comparePoliciesForUser(

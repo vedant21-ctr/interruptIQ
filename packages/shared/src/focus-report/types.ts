@@ -1,3 +1,5 @@
+import type { FocusReportDataAvailability } from '../integrations/types';
+
 export type FocusState =
   | 'ooo'
   | 'meeting'
@@ -238,6 +240,7 @@ export interface FocusReport {
   metricVersion?: string;
   assumptions: UserSettings;
   metrics: FocusReportMetrics;
+  dataAvailability?: FocusReportDataAvailability;
   simulatedDeliveries?: SimulatedDeliveryInstance[];
   sampledReviewQueue: Array<{
     interruption: InterruptionRecord;

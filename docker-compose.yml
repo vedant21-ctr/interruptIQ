@@ -56,6 +56,38 @@ services:
       timeout: 5s
       retries: 3
 
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: interrupt-iq-worker
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/interrupt_iq?schema=public
+      - JWT_SECRET=${JWT_SECRET:-local-docker-compose-jwt-secret-32-chars-min}
+      - TOKEN_ENCRYPTION_KEY=${TOKEN_ENCRYPTION_KEY:-fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost,http://localhost:5173}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost}
+      - REDIS_URL=redis://redis:6379
+      - NODE_ENV=production
+      - WORKER_CONCURRENCY=4
+    command: sh -c "node apps/api/dist/worker.js"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "const R=require('/app/apps/api/node_modules/ioredis');const c=new R(process.env.REDIS_URL);c.get('interruptiq:worker:heartbeat').then(v=>{c.disconnect();process.exit(v?0:1);}).catch(()=>process.exit(1));",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
   web:
     build:
       context: .

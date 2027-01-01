@@ -16,11 +16,10 @@
 - **Core Engine v2 (Complete):** User attention preferences (`GET/PATCH /focus-report/preferences`), DST-safe IANA timezone & half-open interval engine (`time-model.ts`), focus state precedence v2 (`non_working_hours`, `unknown`), bounded shadow policy presets (`BALANCED`, `DEEP_FOCUS`, `RESPONSIVE`), counterfactual replay & policy comparison (`compare-policies`), deterministic stratified review sampling, extended review verdicts, `UNAVAILABLE` metric states, AI/NLP extension interfaces (`DerivedInterruptionSignals`), and Focus Report UI controls.
 - **Next (Phase 3):** Neural embeddings (`pgvector` + ONNX), multilingual NLP urgency/intent classification, notification clustering, real-time Slack/GitHub/Gmail/VS Code integrations, and interactive Attention Replay UI.
 
-## Phase 3: Ecosystem Integrations & Personalized Policies
+## Phase 3: Real Integrations, Event Processing & Ecosystem
 
-- Productionize Slack & Google Calendar (incremental sync, webhooks, OAuth UI).
-- Add **GitHub**, **Gmail**, **VS Code**, **Linear**, **Discord**, and **Microsoft Teams** adapters.
-- Support natural-language automation policies and personalized learning from user overrides.
+- **Real Slack & Google Calendar Pipeline (Complete, Live Verification Pending):** Upgraded to Fastify v5 (`5.12.10`), added `IntegrationConnection` & `Event.providerEventId` deduplication migration, built `IntegrationsPage.tsx` and `FocusReport` `dataAvailability`, implemented BullMQ background worker (`apps/api/src/worker.ts`), completed durable Slack webhook ingestion + `conversations.history` partial-sync recovery, and implemented Google Calendar `syncToken` incremental sync + `410 Gone` recovery.
+- **Upcoming:** Live Slack/Google OAuth verification with real credentials, **GitHub**, **Gmail**, **VS Code**, and **Linear** adapters, neural embeddings + multilingual NLP, interactive Attention Replay UI, and natural-language automation policies.
 
 ## Phase 4: Production Readiness, Scale & Observability
 

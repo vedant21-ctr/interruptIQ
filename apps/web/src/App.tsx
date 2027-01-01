@@ -13,6 +13,7 @@ import { FeedbackPage } from './pages/FeedbackPage';
 import { MemoryExplorerPage } from './pages/MemoryExplorerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { FocusReportPage } from './pages/FocusReportPage';
+import { IntegrationsPage } from './pages/IntegrationsPage';
 
 export default function App() {
   // Navigation & Authentication state variables
@@ -23,6 +24,7 @@ export default function App() {
   const [activePage, setActivePage] = useState<
     | 'dashboard'
     | 'report'
+    | 'integrations'
     | 'context'
     | 'injector'
     | 'decisions'
@@ -800,6 +802,18 @@ export default function App() {
                   memorySearch={memorySearch}
                   setMemorySearch={setMemorySearch}
                 />
+              </motion.div>
+            )}
+
+            {activePage === 'integrations' && (
+              <motion.div
+                key="integrations"
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -15 }}
+                transition={{ duration: 0.15 }}
+              >
+                <IntegrationsPage />
               </motion.div>
             )}
 

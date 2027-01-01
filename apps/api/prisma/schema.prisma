@@ -142,10 +142,13 @@ model Event {
   source      String // Slack, GitHub, Email, etc.
 
   // New event ingestion engine fields
-  priority String @default("medium") // low, medium, high, urgent
-  status   String @default("pending") // pending, processed, ignored
-  payload  Json? // Original incoming raw payload
-  metadata Json? // Extra contextual metadata
+  priority        String  @default("medium") // low, medium, high, urgent
+  status          String  @default("pending") // pending, processed, ignored
+  payload         Json? // Original incoming raw payload (manual simulator events only)
+  metadata        Json? // Extra contextual metadata
+  providerEventId String? // Stable logical provider event ID for atomic deduplication
+  deliveryId      String? // Provider webhook delivery ID if ingested via webhook
+  ingestionMode   String  @default("manual") // manual | webhook | historical_sync | incremental_sync
 
   timestamp DateTime @default(now())
   createdAt DateTime @default(now())
@@ -155,7 +158,10 @@ model Event {
   decision       Decision?
   memoryEpisodes MemoryEpisode[]
 
+  @@unique([userId, providerEventId])
   @@index([userId, createdAt])
+  @@index([userId, timestamp])
+  @@index([userId, source, timestamp])
   @@index([userId, status])
   @@index([userId, category])
   @@index([workspaceId])
@@ -297,19 +303,26 @@ model IntegrationConnection {
   accessToken       String?
   refreshToken      String?
   expiresAt         DateTime?
-  scopes            String[]
-  status            String    @default("connected") // "connected" | "syncing" | "paused" | "error" | "disconnected"
-  lastSyncedAt      DateTime?
-  pausedAt          DateTime?
-  errorMessage      String?
-  syncCursor        String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  scopes              String[]
+  status              String    @default("CONNECTED")
+  workspaceExternalId String? // Slack team_id or Google workspace/domain ID
+  enterpriseId        String? // Slack Enterprise Grid ID if applicable
+  accountLabel        String? // Non-secret display label (workspace name or email)
+  lastSyncedAt        DateTime?
+  pausedAt            DateTime?
+  errorMessage        String?
+  lastErrorCode       String?
+  syncCursor          String?
+  syncState           Json? // Structured sync progress, partial status, coverage metadata
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, provider])
   @@index([userId, status])
+  @@index([provider, workspaceExternalId, status])
+  @@index([provider, providerAccountId])
 }
 
 model CalendarBlock {

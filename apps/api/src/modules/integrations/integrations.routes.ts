@@ -4,7 +4,7 @@ import { authenticate, extractCookieToken } from '../auth/auth.middleware';
 import { IntegrationsRepository } from './integrations.repository';
 import { IntegrationsService } from './integrations.service';
 import { SlackAdapter } from './slack/slack.adapter';
-import { normalizeSlackMessage } from './slack/slack.normalizer';
+import { FUTURE_INTEGRATION_EXTENSION_POINTS } from './integration.interface';
 import { BadRequestError, UnauthorizedError } from '../../errors/app-error';
 import { env } from '../../config/env';
 import {
@@ -20,6 +20,12 @@ const ConnectParamSchema = z.object({
 const ConnectQuerySchema = z.object({
   redirect: z.string().optional(),
 });
+
+const SyncBodySchema = z
+  .object({
+    mode: z.enum(['historical', 'incremental']).optional(),
+  })
+  .optional();
 
 const CallbackQuerySchema = z.object({
   code: z.string().min(1).optional(),
@@ -45,11 +51,15 @@ export async function integrationsRoutes(fastify: FastifyInstance) {
   const repository = new IntegrationsRepository(fastify.prisma);
   const service = new IntegrationsService(repository);
 
-  // GET /api/v1/integrations - List user connections
+  // GET /api/v1/integrations - List user connections and provider configuration status
   fastify.get('/', { preHandler: [authenticate] }, async (request, reply) => {
     const userId = request.user.id;
     const connections = await service.getUserConnections(userId);
-    return reply.send({ success: true, connections });
+    return reply.send({
+      success: true,
+      connections,
+      futureProviders: FUTURE_INTEGRATION_EXTENSION_POINTS,
+    });
   });
 
   // GET /api/v1/integrations/:provider/connect - Get OAuth Authorization URL
@@ -113,6 +123,20 @@ export async function integrationsRoutes(fastify: FastifyInstance) {
     });
   });
 
+  // POST /api/v1/integrations/:provider/sync - Trigger on-demand synchronization
+  fastify.post('/:provider/sync', { preHandler: [authenticate] }, async (request, reply) => {
+    const { provider } = ConnectParamSchema.parse(request.params);
+    const body = SyncBodySchema.parse(request.body);
+    const userId = request.user.id;
+    const result = await service.triggerSync(userId, provider, body?.mode ?? 'incremental');
+    return reply.send({
+      success: true,
+      queued: result.queued,
+      jobId: result.jobId,
+      summary: result.summary,
+    });
+  });
+
   // POST /api/v1/integrations/:provider/pause - Pause Sync
   fastify.post('/:provider/pause', { preHandler: [authenticate] }, async (request, reply) => {
     const { provider } = ConnectParamSchema.parse(request.params);
@@ -139,7 +163,6 @@ export async function integrationsRoutes(fastify: FastifyInstance) {
 
   // POST /api/v1/integrations/slack/events - Slack Events API Webhook Receiver
   fastify.register(async (slackScope) => {
-    // Capture exact raw request bytes for Slack HMAC-SHA256 verification
     slackScope.addContentTypeParser(
       'application/json',
       { parseAs: 'string' },
@@ -180,29 +203,32 @@ export async function integrationsRoutes(fastify: FastifyInstance) {
       }
 
       const payload = request.body as any;
+      if (!payload || typeof payload !== 'object') {
+        throw new BadRequestError('Malformed Slack webhook payload');
+      }
 
-      // Slack URL Verification Challenge
-      if (payload?.type === 'url_verification') {
+      if (payload.type === 'url_verification') {
+        if (typeof payload.challenge !== 'string') {
+          throw new BadRequestError('Missing Slack URL verification challenge');
+        }
         return reply.status(200).send({ challenge: payload.challenge });
       }
 
-      // Process event payload transiently
       if (
-        payload?.event &&
+        payload.type === 'event_callback' &&
+        payload.event &&
         (payload.event.type === 'message' || payload.event.type === 'app_mention')
       ) {
-        const msg = payload.event;
-        const normalizedRecord = normalizeSlackMessage(msg, 'system-slack-user', msg.user);
-
+        const result = await service.ingestSlackWebhookEvent(payload, { enqueueToWorker: true });
         request.log.info(
           {
-            interruptionId: normalizedRecord.id,
-            channelType: normalizedRecord.channelType,
-            mentionType: normalizedRecord.mentionType,
-            hasUrgencySignal: normalizedRecord.hasUrgencySignal,
+            matchedUsers: result.matchedUsers,
+            persisted: result.persisted,
+            duplicate: result.duplicate,
           },
-          'Slack real-time event normalized transiently'
+          'Slack event accepted into durable pipeline'
         );
+        return reply.status(200).send({ ok: true, ...result });
       }
 
       return reply.status(200).send({ ok: true });

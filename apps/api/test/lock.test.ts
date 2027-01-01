@@ -28,9 +28,9 @@ describe('Distributed Lock Service', () => {
     expect(mockRedisClient.set).toHaveBeenCalledWith(
       'test-lock',
       expect.any(String),
-      'NX',
       'PX',
-      10000
+      10000,
+      'NX'
     );
   });
 

@@ -4,6 +4,8 @@ import { authenticate } from '../auth/auth.middleware';
 import { BadRequestError } from '../../errors/app-error';
 import { FocusReportRepository } from './focus-report.repository';
 import { FocusReportService } from './focus-report.service';
+import { IntegrationsRepository } from '../integrations/integrations.repository';
+import { IntegrationsService } from '../integrations/integrations.service';
 
 const PolicyPresetSchema = z.enum(['BALANCED', 'DEEP_FOCUS', 'RESPONSIVE']);
 
@@ -70,7 +72,10 @@ const UpdateAttentionPreferencesSchema = z.object({
 
 export async function focusReportRoutes(fastify: FastifyInstance) {
   const repository = new FocusReportRepository(fastify.prisma);
-  const service = new FocusReportService(repository);
+  const integrationsService = new IntegrationsService(new IntegrationsRepository(fastify.prisma));
+  const service = new FocusReportService(repository, (uid, total) =>
+    integrationsService.getDataAvailability(uid, total)
+  );
 
   // GET /api/v1/focus-report/preferences - Get user's attention preferences
   fastify.get('/preferences', { preHandler: [authenticate] }, async (request, reply) => {

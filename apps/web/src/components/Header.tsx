@@ -47,6 +47,7 @@ export function Header({
           [
             'dashboard',
             'report',
+            'integrations',
             'context',
             'injector',
             'decisions',

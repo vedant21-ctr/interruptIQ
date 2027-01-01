@@ -47,6 +47,7 @@ jobs:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/interrupt_iq_test?schema=public
       REDIS_URL: redis://localhost:6379
       JWT_SECRET: ci-test-jwt-secret-key-do-not-use-in-prod
+      ALLOW_MOCK_INTEGRATIONS: 'true'
 
     steps:
       - name: Checkout repository
@@ -84,7 +85,9 @@ jobs:
         run: pnpm run typecheck
 
       - name: Run workspace production build
-        run: pnpm run build
+        run: |
+          pnpm run build
+          test -f apps/api/dist/worker.js
 
       - name: Run unit and integration tests with coverage
         run: pnpm run test:coverage

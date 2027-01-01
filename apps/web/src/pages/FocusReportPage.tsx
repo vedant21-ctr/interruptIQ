@@ -246,6 +246,40 @@ export function FocusReportPage({
         </div>
       )}
 
+      {/* Data Availability & Synchronization Coverage */}
+      {report.dataAvailability && (
+        <div
+          data-testid="report-data-availability"
+          className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-4 space-y-2 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-zinc-200">
+              Data Availability: {report.dataAvailability.status}
+            </span>
+            <span className="text-[11px] text-zinc-400">
+              {report.dataAvailability.isCompleteCoverage
+                ? 'Complete available provider scope'
+                : 'Partial or unconfigured provider scope'}
+            </span>
+          </div>
+          {report.dataAvailability.sources?.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {report.dataAvailability.sources.map((src: any) => (
+                <span
+                  key={src.provider}
+                  className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-[11px] text-zinc-300"
+                >
+                  {src.provider}: {src.status}
+                </span>
+              ))}
+            </div>
+          )}
+          {report.dataAvailability.limitations?.length > 0 && (
+            <p className="text-[11px] text-zinc-400">{report.dataAvailability.limitations[0]}</p>
+          )}
+        </div>
+      )}
+
       {/* 1. Header Banner & Period */}
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-6 space-y-4">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">

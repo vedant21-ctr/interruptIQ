@@ -25,6 +25,7 @@ import { criticRoutes } from './modules/critic/critic.routes';
 import { integrationsRoutes } from './modules/integrations/integrations.routes';
 import { focusReportRoutes } from './modules/focus-report/focus-report.routes';
 import { privacyRoutes } from './modules/privacy/privacy.routes';
+import { closeIntegrationQueue } from './modules/integrations/queue.service';
 
 export interface AppOptions {
   rateLimit?: RateLimitPluginOptions;
@@ -215,6 +216,10 @@ export function buildApp(options?: AppOptions): FastifyInstance {
     },
     { prefix: '/api/v1' }
   );
+
+  app.addHook('onClose', async () => {
+    await closeIntegrationQueue();
+  });
 
   return app;
 }
