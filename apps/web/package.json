@@ -26,7 +26,7 @@
     "react-dom": "^19.2.5",
     "react-hook-form": "^7.95.0",
     "react-router-dom": "^7.18.8",
-    "recharts": "^3.8.1",
+    "recharts": "^3.11.3",
     "tailwind-merge": "^3.3.0",
     "zustand": "^4.5.2"
   },
