@@ -9,6 +9,7 @@ import observabilityPlugin from './plugins/observability';
 import rateLimitPlugin, { RateLimitPluginOptions } from './plugins/rate-limit';
 import { errorHandler } from './errors/global-handler';
 import { env } from './config/env';
+import { REDACT_PATHS } from './config/logger';
 
 // Route imports
 import { authRoutes } from './modules/auth/auth.routes';
@@ -23,6 +24,9 @@ import { analyticsRoutes } from './modules/analytics/analytics.routes';
 import { criticRoutes } from './modules/critic/critic.routes';
 import { integrationsRoutes } from './modules/integrations/integrations.routes';
 import { focusReportRoutes } from './modules/focus-report/focus-report.routes';
+import { focusSessionsRoutes } from './modules/focus-sessions/focus-sessions.routes';
+import { privacyRoutes } from './modules/privacy/privacy.routes';
+import { closeIntegrationQueue } from './modules/integrations/queue.service';
 
 export interface AppOptions {
   rateLimit?: RateLimitPluginOptions;
@@ -31,6 +35,7 @@ export interface AppOptions {
 export function buildApp(options?: AppOptions): FastifyInstance {
   const loggerConfig = {
     development: {
+      redact: { paths: REDACT_PATHS, censor: '[REDACTED]' },
       transport: {
         target: 'pino-pretty',
         options: {
@@ -41,7 +46,9 @@ export function buildApp(options?: AppOptions): FastifyInstance {
       },
       level: 'debug',
     },
-    production: true,
+    production: {
+      redact: { paths: REDACT_PATHS, censor: '[REDACTED]' },
+    },
     test: false,
   };
 
@@ -51,6 +58,7 @@ export function buildApp(options?: AppOptions): FastifyInstance {
   const app = Fastify({
     logger: loggerConfig[currentEnv],
     trustProxy: env.TRUST_PROXY,
+    bodyLimit: 1048576,
   });
 
   // Global Error Handler
@@ -60,18 +68,75 @@ export function buildApp(options?: AppOptions): FastifyInstance {
   app.register(observabilityPlugin);
 
   // Rate Limiting
-  app.register(rateLimitPlugin, options?.rateLimit);
+  app.register(rateLimitPlugin, options?.rateLimit ?? {});
 
   // Security & Utility Plugins
+  const allowedOrigins = env.ALLOWED_ORIGINS
+    ? env.ALLOWED_ORIGINS.split(',')
+        .map((o) => o.trim())
+        .filter(Boolean)
+    : [env.FRONTEND_URL, 'http://localhost:5173', 'http://localhost'];
+
   app.register(cors, {
-    origin:
-      env.NODE_ENV === 'production'
-        ? process.env.ALLOWED_ORIGINS
-          ? process.env.ALLOWED_ORIGINS.split(',')
-          : false
-        : true,
+    origin: env.NODE_ENV === 'production' ? allowedOrigins : true,
+    credentials: true,
   });
-  app.register(helmet, { contentSecurityPolicy: false }); // Disable CSP for Swagger UI compatibility
+  app.register(helmet, {
+    contentSecurityPolicy: env.NODE_ENV === 'production',
+  });
+
+  // Explicit Origin/Referer CSRF protection for cookie-authenticated state-changing requests
+  const csrfAllowedOrigins = new Set(
+    allowedOrigins.map((o) => {
+      try {
+        return new URL(o).origin;
+      } catch {
+        return o;
+      }
+    })
+  );
+  csrfAllowedOrigins.add(new URL(env.APP_BASE_URL).origin);
+
+  app.addHook('onRequest', async (request, reply) => {
+    const method = request.method.toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;
+    if (request.url.startsWith('/api/v1/integrations/slack/events')) return;
+
+    const hasBearer =
+      typeof request.headers.authorization === 'string' &&
+      request.headers.authorization.startsWith('Bearer ');
+    const hasCookie =
+      typeof request.headers.cookie === 'string' && request.headers.cookie.includes('iiq_token=');
+
+    if (hasCookie && !hasBearer) {
+      const originHeader = request.headers.origin || request.headers.referer;
+      if (originHeader) {
+        let reqOrigin = '';
+        try {
+          reqOrigin = new URL(originHeader).origin;
+        } catch {
+          return reply.status(403).send({
+            success: false,
+            error: 'ForbiddenError',
+            message: 'CSRF validation failed: invalid request origin',
+          });
+        }
+        if (!csrfAllowedOrigins.has(reqOrigin)) {
+          return reply.status(403).send({
+            success: false,
+            error: 'ForbiddenError',
+            message: 'CSRF validation failed: untrusted origin',
+          });
+        }
+      } else if (!request.headers['x-requested-with']) {
+        return reply.status(403).send({
+          success: false,
+          error: 'ForbiddenError',
+          message: 'CSRF validation failed: missing Origin or X-Requested-With header',
+        });
+      }
+    }
+  });
 
   // Database Connection
   app.register(prismaPlugin);
@@ -148,9 +213,15 @@ export function buildApp(options?: AppOptions): FastifyInstance {
       api.register(criticRoutes, { prefix: '/critic' });
       api.register(integrationsRoutes, { prefix: '/integrations' });
       api.register(focusReportRoutes, { prefix: '/focus-report' });
+      api.register(focusSessionsRoutes, { prefix: '/focus-sessions' });
+      api.register(privacyRoutes, { prefix: '/privacy' });
     },
     { prefix: '/api/v1' }
   );
+
+  app.addHook('onClose', async () => {
+    await closeIntegrationQueue();
+  });
 
   return app;
 }

@@ -31,22 +31,26 @@ export class MemoryService {
     };
   }
 
-  async createEpisode(userId: string, data: CreateMemoryEpisodeDto): Promise<MemoryEpisodeResponseDto> {
-    // Duplicate prevention
-    const existing = await this.repository.findEpisodeByDecisionId(data.decisionId);
-    if (existing) {
-      throw new BadRequestError('Memory Episode already exists for this Decision');
-    }
-
+  async createEpisode(
+    userId: string,
+    data: CreateMemoryEpisodeDto
+  ): Promise<MemoryEpisodeResponseDto> {
     const decision = await this.repository.findDecisionWithDetails(data.decisionId, userId);
     if (!decision) {
       throw new NotFoundError(`Decision with ID ${data.decisionId} not found`);
     }
 
+    // Duplicate prevention after ownership verification
+    const existing = await this.repository.findEpisodeByDecisionId(data.decisionId);
+    if (existing) {
+      throw new BadRequestError('Memory Episode already exists for this Decision');
+    }
+
     // Feedback summary construction
-    const feedbackSummary = decision.feedbacks.length > 0
-      ? decision.feedbacks.map(f => `${f.userAction}: ${f.comment || ''}`).join('; ')
-      : null;
+    const feedbackSummary =
+      decision.feedbacks.length > 0
+        ? decision.feedbacks.map((f) => `${f.userAction}: ${f.comment || ''}`).join('; ')
+        : null;
 
     // Outcome resolves to user override if available, else original decision type
     const outcome = decision.feedbacks[0]?.userAction || decision.decision;

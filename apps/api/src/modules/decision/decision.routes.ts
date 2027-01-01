@@ -17,7 +17,8 @@ export async function decisionRoutes(fastify: FastifyInstance) {
     '/evaluate',
     {
       schema: {
-        description: 'Evaluate an event against active rules and user context to make a delivery decision',
+        description:
+          'Evaluate an event against active rules and user context to make a delivery decision',
         tags: ['Decision'],
         security: [{ BearerAuth: [] }],
         body: {

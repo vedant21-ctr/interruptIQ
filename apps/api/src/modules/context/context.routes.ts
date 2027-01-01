@@ -68,7 +68,8 @@ export async function contextRoutes(fastify: FastifyInstance) {
     '/current',
     {
       schema: {
-        description: 'Create a new context snapshot merging updates with the latest context snapshot',
+        description:
+          'Create a new context snapshot merging updates with the latest context snapshot',
         tags: ['Context'],
         security: [{ BearerAuth: [] }],
         body: {
@@ -203,7 +204,7 @@ export async function contextRoutes(fastify: FastifyInstance) {
 
       const { page, limit } = queryParsed.data;
       const history = await service.getContextHistory(request.user.id, page, limit);
-      
+
       return reply.status(200).send({
         success: true,
         ...history,

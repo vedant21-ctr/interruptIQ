@@ -9,7 +9,11 @@ import { MemoryRetrievalSchema } from './retrieval.dto';
 import { RetrievalRepository } from '../retrieval/retrieval.repository';
 import { MemoryRetriever } from '../retrieval/memory-retriever';
 import { SemanticRetrievalService } from '../retrieval/semantic-retrieval.service';
-import { EmbeddingGenerator, EmbeddingCache, EmbeddingService } from '@interrupt-iq/embedding-engine';
+import {
+  EmbeddingGenerator,
+  EmbeddingCache,
+  EmbeddingService,
+} from '@interrupt-iq/embedding-engine';
 import { cacheService } from '../../services/cache.service';
 
 export async function memoryRoutes(fastify: FastifyInstance) {
@@ -70,6 +74,13 @@ export async function memoryRoutes(fastify: FastifyInstance) {
                   createdAt: { type: 'string' },
                 },
               },
+            },
+          },
+          404: {
+            type: 'object',
+            properties: {
+              success: { type: 'boolean' },
+              message: { type: 'string' },
             },
           },
         },
@@ -269,6 +280,13 @@ export async function memoryRoutes(fastify: FastifyInstance) {
               },
             },
           },
+          404: {
+            type: 'object',
+            properties: {
+              success: { type: 'boolean' },
+              message: { type: 'string' },
+            },
+          },
         },
       },
     },
@@ -420,6 +438,13 @@ export async function memoryRoutes(fastify: FastifyInstance) {
                   createdAt: { type: 'string' },
                 },
               },
+            },
+          },
+          404: {
+            type: 'object',
+            properties: {
+              success: { type: 'boolean' },
+              message: { type: 'string' },
             },
           },
         },

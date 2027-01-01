@@ -4,7 +4,7 @@ import { FastifyInstance } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env';
 
-import { isDatabaseAvailable } from './test-db';
+import { createTestAuthToken, isDatabaseAvailable, requireTestDatabase } from './test-db';
 
 describe('Context Intelligence Engine Integration', () => {
   let app: FastifyInstance;
@@ -17,7 +17,7 @@ describe('Context Intelligence Engine Integration', () => {
     app = buildApp();
     await app.ready();
 
-    if (!(await isDatabaseAvailable(app.prisma))) return;
+    await requireTestDatabase(app.prisma);
 
     // Create a test user for auth context
     const user = await app.prisma.user.create({
@@ -29,10 +29,7 @@ describe('Context Intelligence Engine Integration', () => {
     userId = user.id;
 
     // Generate JWT
-    authToken = jwt.sign(
-      { userId: user.id, email: user.email },
-      env.JWT_SECRET
-    );
+    authToken = await createTestAuthToken(app.prisma, user);
   });
 
   afterAll(async () => {
@@ -68,7 +65,7 @@ describe('Context Intelligence Engine Integration', () => {
   });
 
   describe('Context Operation Life Cycle', () => {
-    it.skipIf(!userId)('should return 404 if no context snapshots exist', async () => {
+    it('should return 404 if no context snapshots exist', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/context/current',
@@ -77,7 +74,7 @@ describe('Context Intelligence Engine Integration', () => {
       expect(response.statusCode).toBe(404);
     });
 
-    it.skipIf(!userId)('should create initial context snapshot on PATCH and populate defaults', async () => {
+    it('should create initial context snapshot on PATCH and populate defaults', async () => {
       const response = await app.inject({
         method: 'PATCH',
         url: '/api/v1/context/current',
@@ -99,13 +96,13 @@ describe('Context Intelligence Engine Integration', () => {
       expect(body.context.activity).toBe('coding');
       expect(body.context.currentTask).toBe('Writing integration tests');
       expect(body.context.focusLevel).toBe(95);
-      
+
       // Defaults filled in
       expect(body.context.network).toBe('online');
       expect(body.context.workingMode).toBeNull();
     });
 
-    it.skipIf(!userId)('should fetch the current latest context snapshot', async () => {
+    it('should fetch the current latest context snapshot', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/context/current',
@@ -117,7 +114,7 @@ describe('Context Intelligence Engine Integration', () => {
       expect(body.context.battery).toBe(88);
     });
 
-    it.skipIf(!userId)('should create a new snapshot on PATCH merging fields with the latest snapshot', async () => {
+    it('should create a new snapshot on PATCH merging fields with the latest snapshot', async () => {
       const response = await app.inject({
         method: 'PATCH',
         url: '/api/v1/context/current',
@@ -134,13 +131,13 @@ describe('Context Intelligence Engine Integration', () => {
       expect(body.context.battery).toBe(87);
       expect(body.context.focusLevel).toBe(90);
       expect(body.context.workingMode).toBe('deep-work');
-      
+
       // Retained fields from previous snapshot
       expect(body.context.activity).toBe('coding');
       expect(body.context.currentTask).toBe('Writing integration tests');
     });
 
-    it.skipIf(!userId)('should return context history sorted newest first with total count', async () => {
+    it('should return context history sorted newest first with total count', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/context/history',
@@ -158,7 +155,7 @@ describe('Context Intelligence Engine Integration', () => {
       expect(body.items[1].battery).toBe(88);
     });
 
-    it.skipIf(!userId)('should enforce pagination page and limit parameters', async () => {
+    it('should enforce pagination page and limit parameters', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/context/history',
@@ -173,7 +170,7 @@ describe('Context Intelligence Engine Integration', () => {
       expect(body.items[0].battery).toBe(88); // Second item (older one)
     });
 
-    it.skipIf(!userId)('should delete the current latest context snapshot and return to previous', async () => {
+    it('should delete the current latest context snapshot and return to previous', async () => {
       // Delete latest (battery 87)
       const deleteResponse = await app.inject({
         method: 'DELETE',
@@ -197,7 +194,7 @@ describe('Context Intelligence Engine Integration', () => {
       expect(currentBody.context.battery).toBe(88);
     });
 
-    it.skipIf(!userId)('should reject invalid validation data types', async () => {
+    it('should reject invalid validation data types', async () => {
       const response = await app.inject({
         method: 'PATCH',
         url: '/api/v1/context/current',

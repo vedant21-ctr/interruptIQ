@@ -22,7 +22,6 @@ const defaultConfig: UserSettings = {
 };
 
 describe('Focus Report v0 Engine (Pure Functions)', () => {
-
   // Scenario A: User in meeting, ordinary Slack DM arrives -> DELAY_TO_MEETING_END
   it('Scenario A: delays ordinary Slack DM during meeting to meeting end', () => {
     const calendar: DerivedCalendarBlock[] = [
@@ -334,5 +333,4 @@ describe('Focus Report v0 Engine (Pure Functions)', () => {
       );
     });
   });
-
 });

@@ -31,9 +31,9 @@ export class SearchService {
     query: MemorySearchDto
   ): Promise<{ items: MemoryEpisodeResponseDto[]; total: number; page: number; limit: number }> {
     const { items, total } = await this.repository.searchEpisodes(userId, query);
-    
+
     return {
-      items: items.map(item => this.mapToResponseDto(item)),
+      items: items.map((item) => this.mapToResponseDto(item)),
       total,
       page: query.page,
       limit: query.limit,

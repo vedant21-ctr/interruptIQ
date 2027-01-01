@@ -106,7 +106,7 @@ export class DecisionService {
     if (!decision) {
       throw new NotFoundError(`Decision with ID ${id} not found`);
     }
-    
+
     const response = this.mapToResponseDto(decision);
     await cacheService.set(cacheKey, response, 600); // Cache for 10 minutes
     return response;
@@ -127,7 +127,7 @@ export class DecisionService {
     const { items, total } = await this.repository.findManyByUserId(userId, skip, limit);
 
     const response = {
-      items: items.map(item => this.mapToResponseDto(item)),
+      items: items.map((item) => this.mapToResponseDto(item)),
       total,
       page,
       limit,

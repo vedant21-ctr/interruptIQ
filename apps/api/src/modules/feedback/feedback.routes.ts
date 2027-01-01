@@ -25,7 +25,10 @@ export async function feedbackRoutes(fastify: FastifyInstance) {
           required: ['decisionId', 'userAction'],
           properties: {
             decisionId: { type: 'string', format: 'uuid' },
-            userAction: { type: 'string', enum: ['ACCEPTED', 'OVERRIDDEN', 'DISMISSED', 'RESTORED', 'CUSTOM'] },
+            userAction: {
+              type: 'string',
+              enum: ['ACCEPTED', 'OVERRIDDEN', 'DISMISSED', 'RESTORED', 'CUSTOM'],
+            },
             comment: { type: 'string', nullable: true },
           },
         },

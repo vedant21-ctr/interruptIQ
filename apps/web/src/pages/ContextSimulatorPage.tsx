@@ -44,7 +44,7 @@ export function ContextSimulatorPage({
   manualNotes,
   setManualNotes,
   handleUpdateContext,
-  loading
+  loading,
 }: ContextSimulatorPageProps) {
   return (
     <div className="bg-zinc-900/40 border border-zinc-800 rounded-3xl p-6">
@@ -88,7 +88,9 @@ export function ContextSimulatorPage({
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div>
-            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">Working Mode</label>
+            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">
+              Working Mode
+            </label>
             <select
               value={workingMode}
               onChange={(e) => setWorkingMode(e.target.value)}
@@ -101,7 +103,9 @@ export function ContextSimulatorPage({
           </div>
 
           <div>
-            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">Activity</label>
+            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">
+              Activity
+            </label>
             <select
               value={activity}
               onChange={(e) => setActivity(e.target.value)}
@@ -114,7 +118,9 @@ export function ContextSimulatorPage({
           </div>
 
           <div>
-            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">Connection</label>
+            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">
+              Connection
+            </label>
             <select
               value={network}
               onChange={(e) => setNetwork(e.target.value)}
@@ -126,7 +132,9 @@ export function ContextSimulatorPage({
           </div>
 
           <div>
-            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">Device Status</label>
+            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">
+              Device Status
+            </label>
             <input
               type="text"
               value={deviceStatus}
@@ -138,7 +146,9 @@ export function ContextSimulatorPage({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">Current Task</label>
+            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">
+              Current Task
+            </label>
             <input
               type="text"
               value={currentTask}
@@ -148,7 +158,9 @@ export function ContextSimulatorPage({
           </div>
 
           <div>
-            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">Calendar Status</label>
+            <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">
+              Calendar Status
+            </label>
             <input
               type="text"
               value={calendarStatus}
@@ -159,7 +171,9 @@ export function ContextSimulatorPage({
         </div>
 
         <div>
-          <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">Manual Operator Notes</label>
+          <label className="text-[10px] uppercase font-bold tracking-wider text-zinc-500 block mb-1.5">
+            Manual Operator Notes
+          </label>
           <textarea
             value={manualNotes}
             onChange={(e) => setManualNotes(e.target.value)}

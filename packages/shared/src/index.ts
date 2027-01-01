@@ -29,6 +29,8 @@ export interface DecisionResponse {
 
 // Re-export Focus Report Domain Engine & Pure Functions
 export * from './focus-report/types';
+export * from './focus-report/time-model';
+export * from './integrations/types';
 export * from './focus-report/focus-state';
 export * from './focus-report/policy';
 export * from './focus-report/metrics';

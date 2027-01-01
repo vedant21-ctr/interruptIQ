@@ -4,7 +4,7 @@ import { FastifyInstance } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env';
 
-import { isDatabaseAvailable } from './test-db';
+import { createTestAuthToken, isDatabaseAvailable, requireTestDatabase } from './test-db';
 
 describe('Semantic Retrieval Engine Integration', () => {
   let app: FastifyInstance;
@@ -21,7 +21,7 @@ describe('Semantic Retrieval Engine Integration', () => {
     app = buildApp();
     await app.ready();
 
-    if (!(await isDatabaseAvailable(app.prisma))) return;
+    await requireTestDatabase(app.prisma);
 
     // Create a test user
     const user = await app.prisma.user.create({
@@ -33,7 +33,7 @@ describe('Semantic Retrieval Engine Integration', () => {
     userId = user.id;
 
     // Generate JWT
-    authToken = jwt.sign({ userId: user.id, email: user.email }, env.JWT_SECRET);
+    authToken = await createTestAuthToken(app.prisma, user);
 
     // Bootstrap Context Snapshots
     const context1 = await app.prisma.contextSnapshot.create({
@@ -208,7 +208,7 @@ describe('Semantic Retrieval Engine Integration', () => {
       expect(response.statusCode).toBe(401);
     });
 
-    it.skipIf(!userId)('should reject invalid validation payload with 400', async () => {
+    it('should reject invalid validation payload with 400', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/memory/retrieve',
@@ -222,7 +222,7 @@ describe('Semantic Retrieval Engine Integration', () => {
   });
 
   describe('Retrieval and Deterministic Ranking', () => {
-    it.skipIf(!userId)('should retrieve candidate episodes matching filters', async () => {
+    it('should retrieve candidate episodes matching filters', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/memory/retrieve',
@@ -239,7 +239,7 @@ describe('Semantic Retrieval Engine Integration', () => {
       expect(body.items[0].episode.decisionType).toBe('SILENT');
     });
 
-    it.skipIf(!userId)('should calculate ranking scores deterministically and sort descending', async () => {
+    it('should calculate ranking scores deterministically and sort descending', async () => {
       // Query parameters:
       // - category: development (+40)
       // - eventSource: Slack (+25)
@@ -290,7 +290,7 @@ describe('Semantic Retrieval Engine Integration', () => {
       );
     });
 
-    it.skipIf(!userId)('should respect retrieval pagination limits', async () => {
+    it('should respect retrieval pagination limits', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/memory/retrieve',

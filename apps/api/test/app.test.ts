@@ -54,7 +54,7 @@ describe('Fastify Application Foundation', () => {
   it('should load Swagger UI documentation', async () => {
     const response = await app.inject({
       method: 'GET',
-      url: '/documentation/static/index.html',
+      url: '/documentation',
     });
 
     expect(response.statusCode).toBe(200);

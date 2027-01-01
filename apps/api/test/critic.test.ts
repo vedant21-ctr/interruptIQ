@@ -4,7 +4,7 @@ import { FastifyInstance } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env';
 
-import { isDatabaseAvailable } from './test-db';
+import { createTestAuthToken, isDatabaseAvailable, requireTestDatabase } from './test-db';
 
 describe('LLM Critic Engine Integration', () => {
   let app: FastifyInstance;
@@ -19,7 +19,7 @@ describe('LLM Critic Engine Integration', () => {
     app = buildApp();
     await app.ready();
 
-    if (!(await isDatabaseAvailable(app.prisma))) return;
+    await requireTestDatabase(app.prisma);
 
     // Create a test user
     const user = await app.prisma.user.create({
@@ -31,7 +31,7 @@ describe('LLM Critic Engine Integration', () => {
     userId = user.id;
 
     // Generate JWT
-    authToken = jwt.sign({ userId: user.id, email: user.email }, env.JWT_SECRET);
+    authToken = await createTestAuthToken(app.prisma, user);
 
     // Bootstrap Context Snapshots
     const context = await app.prisma.contextSnapshot.create({
@@ -178,7 +178,7 @@ describe('LLM Critic Engine Integration', () => {
       expect(response.statusCode).toBe(401);
     });
 
-    it.skipIf(!userId)('should reject non-uuid episode ID validation with 400', async () => {
+    it('should reject non-uuid episode ID validation with 400', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/critic/evaluate',
@@ -190,7 +190,7 @@ describe('LLM Critic Engine Integration', () => {
   });
 
   describe('Critic Evaluation Generation', () => {
-    it.skipIf(!userId)('should generate and store appropriate evaluation for accepted episode', async () => {
+    it('should generate and store appropriate evaluation for accepted episode', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/critic/evaluate',
@@ -212,7 +212,7 @@ describe('LLM Critic Engine Integration', () => {
       expect(body.evaluation.rawPrompt).toContain('You are the AI Critic');
     });
 
-    it.skipIf(!userId)('should generate inappropriate evaluation with suggested changes for overridden episode', async () => {
+    it('should generate inappropriate evaluation with suggested changes for overridden episode', async () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/critic/evaluate',
@@ -235,7 +235,7 @@ describe('LLM Critic Engine Integration', () => {
   });
 
   describe('History and Details Retrieval', () => {
-    it.skipIf(!userId)('should fetch paginated history of critic reports', async () => {
+    it('should fetch paginated history of critic reports', async () => {
       const response = await app.inject({
         method: 'GET',
         url: '/api/v1/critic/history',
@@ -254,7 +254,7 @@ describe('LLM Critic Engine Integration', () => {
       expect(body.items[0].verdict).toBeDefined();
     });
 
-    it.skipIf(!userId)('should fetch details of a specific evaluation by ID', async () => {
+    it('should fetch details of a specific evaluation by ID', async () => {
       // Get an evaluation ID from database
       const evaluation = await app.prisma.criticEvaluation.findFirst({
         where: { userId },

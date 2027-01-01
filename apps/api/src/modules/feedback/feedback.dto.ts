@@ -18,8 +18,8 @@ export interface FeedbackResponseDto {
 }
 
 export interface FeedbackAnalyticsResponseDto {
-  overrideRate: number;     // e.g. 0.25 (25%)
-  acceptanceRate: number;   // e.g. 0.60 (60%)
-  dismissRate: number;      // e.g. 0.15 (15%)
+  overrideRate: number; // e.g. 0.25 (25%)
+  acceptanceRate: number; // e.g. 0.60 (60%)
+  dismissRate: number; // e.g. 0.15 (15%)
   totalFeedbacks: number;
 }

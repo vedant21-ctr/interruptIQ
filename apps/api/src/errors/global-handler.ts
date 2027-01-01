@@ -30,7 +30,7 @@ export function errorHandler(
 
   // Default fallback for unhandled exceptions
   request.log.error({ err: error, url: request.url }, 'Unhandled error occurred');
-  
+
   const isProd = process.env.NODE_ENV === 'production';
   return reply.status(500).send({
     success: false,

@@ -8,21 +8,26 @@ export class ExplanationGenerator {
     matchedRule?: Rule
   ): string {
     const priority = event.calculatedPriority || event.priority || 'medium';
-    
+
     if (matchedRule) {
       const ruleName = matchedRule.name;
-      
+
       if (decision === 'BATCH') {
-        const focus = context?.focusLevel !== null ? `Focus Level is ${context?.focusLevel}` : 'Focus Level is high';
+        const focus =
+          context?.focusLevel !== null
+            ? `Focus Level is ${context?.focusLevel}`
+            : 'Focus Level is high';
         return `Notification batched according to rule "${ruleName}" because ${focus} and the event priority was low.`;
       }
-      
+
       if (decision === 'IMMEDIATE') {
         return `Notification delivered immediately according to rule "${ruleName}" because the event priority is critical.`;
       }
-      
+
       if (decision === 'SILENT') {
-        const mode = context?.workingMode ? `Working Mode is ${context?.workingMode}` : 'user is in a meeting';
+        const mode = context?.workingMode
+          ? `Working Mode is ${context?.workingMode}`
+          : 'user is in a meeting';
         return `Notification silenced according to rule "${ruleName}" because ${mode} and the category is social.`;
       }
 

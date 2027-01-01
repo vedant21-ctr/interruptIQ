@@ -1,3 +1,4 @@
+import { isAgreementVerdict, isHarmfulVerdict, isUncertainVerdict } from './metrics';
 import {
   CalibrationAnalysis,
   CalibrationFocusStateItem,
@@ -39,8 +40,7 @@ export function runCalibrationAnalysis(
   const thresholds: CalibrationThresholds = {
     minCalibrationSamples:
       options?.thresholds?.minCalibrationSamples ?? DEFAULT_MIN_CALIBRATION_SAMPLES,
-    lowDisagreementMax:
-      options?.thresholds?.lowDisagreementMax ?? DEFAULT_LOW_DISAGREEMENT_MAX,
+    lowDisagreementMax: options?.thresholds?.lowDisagreementMax ?? DEFAULT_LOW_DISAGREEMENT_MAX,
     elevatedDisagreementMax:
       options?.thresholds?.elevatedDisagreementMax ?? DEFAULT_ELEVATED_DISAGREEMENT_MAX,
   };
@@ -69,9 +69,12 @@ export function runCalibrationAnalysis(
   const overallHarmMap = new Map<string, number>();
 
   for (const r of reviews) {
-    const isAgree = r.verdict === 'fine' || (r.verdict as any) === 'AGREE';
-    const isUnsure = r.verdict === 'unsure' || (r.verdict as any) === 'UNSURE';
-    const isDisagree = r.verdict === 'hurt' || (r.verdict as any) === 'DISAGREE';
+    const isAgree =
+      isAgreementVerdict(r.verdict) ||
+      r.verdict === 'INCORRECT_HARMLESS' ||
+      r.verdict === 'COULD_HAVE_DELAYED_LONGER';
+    const isUnsure = isUncertainVerdict(r.verdict);
+    const isDisagree = isHarmfulVerdict(r.verdict);
 
     if (r.reasonCode) {
       if (!reasonMap.has(r.reasonCode)) {
@@ -124,7 +127,11 @@ export function runCalibrationAnalysis(
   const classifySignal = (
     total: number,
     disagree: number
-  ): { sampleSufficiency: SampleSufficiency; calibrationSignal: CalibrationSignal; rate: number } => {
+  ): {
+    sampleSufficiency: SampleSufficiency;
+    calibrationSignal: CalibrationSignal;
+    rate: number;
+  } => {
     const rate = total > 0 ? Number((disagree / total).toFixed(3)) : 0;
     if (total < thresholds.minCalibrationSamples) {
       return {
@@ -147,10 +154,15 @@ export function runCalibrationAnalysis(
 
   const byReasonCode: CalibrationReasonCodeItem[] = [];
   for (const [rc, counts] of reasonMap.entries()) {
-    const { sampleSufficiency, calibrationSignal, rate } = classifySignal(counts.total, counts.disagree);
+    const { sampleSufficiency, calibrationSignal, rate } = classifySignal(
+      counts.total,
+      counts.disagree
+    );
     const harmCategories: HarmCategoryAggregationItem[] = Array.from(counts.harmMap.entries())
       .map(([harmCategory, count]) => ({ harmCategory: harmCategory as HarmCategory, count }))
-      .sort((a, b) => b.count - a.count || String(a.harmCategory).localeCompare(String(b.harmCategory)));
+      .sort(
+        (a, b) => b.count - a.count || String(a.harmCategory).localeCompare(String(b.harmCategory))
+      );
 
     byReasonCode.push({
       reasonCode: rc as ReasonCode,
@@ -176,8 +188,8 @@ export function runCalibrationAnalysis(
         calibrationSignal === 'HIGH_DISAGREEMENT'
           ? 'CRITICAL'
           : calibrationSignal === 'ELEVATED_DISAGREEMENT'
-          ? 'WARNING'
-          : 'INFO';
+            ? 'WARNING'
+            : 'INFO';
       observations.push({
         dimension: 'reasonCode',
         key: rc,
@@ -188,12 +200,16 @@ export function runCalibrationAnalysis(
   }
 
   byReasonCode.sort(
-    (a, b) => b.totalReviews - a.totalReviews || String(a.reasonCode).localeCompare(String(b.reasonCode))
+    (a, b) =>
+      b.totalReviews - a.totalReviews || String(a.reasonCode).localeCompare(String(b.reasonCode))
   );
 
   const byFocusState: CalibrationFocusStateItem[] = [];
   for (const [fs, counts] of stateMap.entries()) {
-    const { sampleSufficiency, calibrationSignal, rate } = classifySignal(counts.total, counts.disagree);
+    const { sampleSufficiency, calibrationSignal, rate } = classifySignal(
+      counts.total,
+      counts.disagree
+    );
     byFocusState.push({
       focusState: fs as FocusState,
       totalReviews: counts.total,
@@ -206,12 +222,16 @@ export function runCalibrationAnalysis(
     });
   }
   byFocusState.sort(
-    (a, b) => b.totalReviews - a.totalReviews || String(a.focusState).localeCompare(String(b.focusState))
+    (a, b) =>
+      b.totalReviews - a.totalReviews || String(a.focusState).localeCompare(String(b.focusState))
   );
 
   const byOutcome: CalibrationOutcomeItem[] = [];
   for (const [oc, counts] of outcomeMap.entries()) {
-    const { sampleSufficiency, calibrationSignal, rate } = classifySignal(counts.total, counts.disagree);
+    const { sampleSufficiency, calibrationSignal, rate } = classifySignal(
+      counts.total,
+      counts.disagree
+    );
     byOutcome.push({
       outcome: oc as PolicyOutcome,
       totalReviews: counts.total,
@@ -229,7 +249,9 @@ export function runCalibrationAnalysis(
 
   const harmCategories: HarmCategoryAggregationItem[] = Array.from(overallHarmMap.entries())
     .map(([harmCategory, count]) => ({ harmCategory: harmCategory as HarmCategory, count }))
-    .sort((a, b) => b.count - a.count || String(a.harmCategory).localeCompare(String(b.harmCategory)));
+    .sort(
+      (a, b) => b.count - a.count || String(a.harmCategory).localeCompare(String(b.harmCategory))
+    );
 
   if (reviews.length === 0) {
     observations.push({

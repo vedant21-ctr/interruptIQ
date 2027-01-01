@@ -18,6 +18,17 @@ export class FocusReportRepository {
     });
   }
 
+  async getFocusSessions(userId: string, startAt: Date, endAt: Date) {
+    return this.prisma.focusSession.findMany({
+      where: {
+        userId,
+        startedAt: { lte: endAt },
+        plannedEndAt: { gte: startAt },
+      },
+      orderBy: { startedAt: 'asc' },
+    });
+  }
+
   async getEvents(userId: string, startAt: Date, endAt: Date) {
     return this.prisma.event.findMany({
       where: {
@@ -139,5 +150,22 @@ export class FocusReportRepository {
     return this.prisma.event.findUnique({
       where: { id },
     });
+  }
+
+  async getAttentionPreferences(userId: string): Promise<unknown> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { attentionPreferences: true },
+    });
+    return user?.attentionPreferences ?? null;
+  }
+
+  async updateAttentionPreferences(userId: string, prefs: unknown): Promise<unknown> {
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { attentionPreferences: prefs as any },
+      select: { attentionPreferences: true },
+    });
+    return updated.attentionPreferences;
   }
 }

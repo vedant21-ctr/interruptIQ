@@ -3,7 +3,7 @@ import { env } from '../config/env';
 import { logger } from '../config/logger';
 
 export class CacheService {
-  private redis: Redis.Redis | null = null;
+  private redis: Redis | null = null;
   private fallbackCache: Map<string, { value: string; expiresAt: number }> = new Map();
   private isRedisHealthy = false;
 
@@ -24,27 +24,39 @@ export class CacheService {
 
       this.redis.on('connect', () => {
         this.isRedisHealthy = true;
-        logger.info({ redisUrl: env.REDIS_URL }, '🔌 Distributed Redis cache connected successfully');
+        logger.info(
+          { redisUrl: env.REDIS_URL },
+          '🔌 Distributed Redis cache connected successfully'
+        );
       });
 
       this.redis.on('error', (err: Error) => {
         this.isRedisHealthy = false;
-        logger.warn({ error: err.message }, '⚠️ Redis client disconnected or unavailable. Graceful fallback active.');
+        logger.warn(
+          { error: err.message },
+          '⚠️ Redis client disconnected or unavailable. Graceful fallback active.'
+        );
       });
     } catch (err: any) {
       this.isRedisHealthy = false;
-      logger.warn({ error: err.message }, '⚠️ Failed to initialize Redis client. Graceful fallback active.');
+      logger.warn(
+        { error: err.message },
+        '⚠️ Failed to initialize Redis client. Graceful fallback active.'
+      );
     }
   }
 
   // Gracefully close connection to prevent Vitest from hanging
   async disconnect(): Promise<void> {
+    this.isRedisHealthy = false;
     if (this.redis) {
-      await this.redis.quit().catch(() => {});
+      const client = this.redis;
+      this.redis = null;
+      await client.quit().catch(() => {});
     }
   }
 
-  getRedisClient(): Redis.Redis | null {
+  getRedisClient(): Redis | null {
     return this.isRedisHealthy ? this.redis : null;
   }
 
@@ -73,7 +85,10 @@ export class CacheService {
     if (cached) {
       if (Date.now() > cached.expiresAt) {
         this.fallbackCache.delete(key);
-        logger.debug({ key, hit: false, latency: `${duration}ms` }, '⚡ Cache Miss (Local Expired)');
+        logger.debug(
+          { key, hit: false, latency: `${duration}ms` },
+          '⚡ Cache Miss (Local Expired)'
+        );
         return null;
       }
       logger.debug({ key, hit: true, latency: `${duration}ms` }, '⚡ Cache Hit (Local)');
@@ -166,7 +181,10 @@ export class CacheService {
         return;
       }
     } catch (err: any) {
-      logger.warn({ prefix, error: err.message }, '⚠️ Redis invalidateByPrefix failed. Falling back.');
+      logger.warn(
+        { prefix, error: err.message },
+        '⚠️ Redis invalidateByPrefix failed. Falling back.'
+      );
     }
 
     for (const key of this.fallbackCache.keys()) {

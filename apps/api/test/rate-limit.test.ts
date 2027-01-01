@@ -17,9 +17,19 @@ import {
 describe('API Rate Limiting & Abuse Protection', () => {
   let app: FastifyInstance;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     memoryStore.reset();
     vi.restoreAllMocks();
+    const redis = cacheService.getRedisClient();
+    if (redis) {
+      const testPrefixes = ['rl:ip:127.0.0.1:*', 'rl:ip:10.*:*', 'rl:user:user-*:*'];
+      for (const pattern of testPrefixes) {
+        const keys = await redis.keys(pattern);
+        if (keys.length > 0) {
+          await redis.del(...keys);
+        }
+      }
+    }
   });
 
   afterEach(async () => {
@@ -133,38 +143,68 @@ describe('API Rate Limiting & Abuse Protection', () => {
       // Exact and descendant matches for prefix route groups
       expect(resolveRoutePolicy('POST', '/api/v1/events', defaultLimits).group).toBe('events');
       expect(resolveRoutePolicy('GET', '/api/v1/events/123', defaultLimits).group).toBe('events');
-      expect(resolveRoutePolicy('GET', '/api/v1/events/123/status', defaultLimits).group).toBe('events');
+      expect(resolveRoutePolicy('GET', '/api/v1/events/123/status', defaultLimits).group).toBe(
+        'events'
+      );
 
       // False-prefix events routes must NOT match events policy, falling through to global
-      expect(resolveRoutePolicy('POST', '/api/v1/eventsSomething', defaultLimits).group).toBe('global');
-      expect(resolveRoutePolicy('GET', '/api/v1/eventsExtra/123', defaultLimits).group).toBe('global');
+      expect(resolveRoutePolicy('POST', '/api/v1/eventsSomething', defaultLimits).group).toBe(
+        'global'
+      );
+      expect(resolveRoutePolicy('GET', '/api/v1/eventsExtra/123', defaultLimits).group).toBe(
+        'global'
+      );
 
       // Auth endpoint boundary matching
       expect(resolveRoutePolicy('POST', '/api/v1/auth', defaultLimits).group).toBe('auth');
       expect(resolveRoutePolicy('POST', '/api/v1/auth/login', defaultLimits).group).toBe('auth');
-      expect(resolveRoutePolicy('POST', '/api/v1/authenticate', defaultLimits).group).toBe('global');
-      expect(resolveRoutePolicy('GET', '/api/v1/author/profile', defaultLimits).group).toBe('global');
+      expect(resolveRoutePolicy('POST', '/api/v1/authenticate', defaultLimits).group).toBe(
+        'global'
+      );
+      expect(resolveRoutePolicy('GET', '/api/v1/author/profile', defaultLimits).group).toBe(
+        'global'
+      );
 
       // Decision endpoint boundary matching
       expect(resolveRoutePolicy('POST', '/api/v1/decision', defaultLimits).group).toBe('decision');
-      expect(resolveRoutePolicy('POST', '/api/v1/decision/evaluate', defaultLimits).group).toBe('decision');
+      expect(resolveRoutePolicy('POST', '/api/v1/decision/evaluate', defaultLimits).group).toBe(
+        'decision'
+      );
       expect(resolveRoutePolicy('POST', '/api/v1/decisions', defaultLimits).group).toBe('global');
-      expect(resolveRoutePolicy('POST', '/api/v1/decisionSomething', defaultLimits).group).toBe('global');
+      expect(resolveRoutePolicy('POST', '/api/v1/decisionSomething', defaultLimits).group).toBe(
+        'global'
+      );
 
       // Critic endpoint boundary matching
       expect(resolveRoutePolicy('POST', '/api/v1/critic', defaultLimits).group).toBe('critic');
-      expect(resolveRoutePolicy('POST', '/api/v1/critic/evaluate', defaultLimits).group).toBe('critic');
+      expect(resolveRoutePolicy('POST', '/api/v1/critic/evaluate', defaultLimits).group).toBe(
+        'critic'
+      );
       expect(resolveRoutePolicy('POST', '/api/v1/critical', defaultLimits).group).toBe('global');
       expect(resolveRoutePolicy('POST', '/api/v1/criticExtra', defaultLimits).group).toBe('global');
 
       // Retrieval endpoint boundary matching
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/retrieve', defaultLimits).group).toBe('retrieval');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/retrieve/custom', defaultLimits).group).toBe('retrieval');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/retrieveSomething', defaultLimits).group).toBe('global');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/embed', defaultLimits).group).toBe('retrieval');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/embedding', defaultLimits).group).toBe('global');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/reindex', defaultLimits).group).toBe('retrieval');
-      expect(resolveRoutePolicy('POST', '/api/v1/memory/reindexing', defaultLimits).group).toBe('global');
+      expect(resolveRoutePolicy('POST', '/api/v1/memory/retrieve', defaultLimits).group).toBe(
+        'retrieval'
+      );
+      expect(
+        resolveRoutePolicy('POST', '/api/v1/memory/retrieve/custom', defaultLimits).group
+      ).toBe('retrieval');
+      expect(
+        resolveRoutePolicy('POST', '/api/v1/memory/retrieveSomething', defaultLimits).group
+      ).toBe('global');
+      expect(resolveRoutePolicy('POST', '/api/v1/memory/embed', defaultLimits).group).toBe(
+        'retrieval'
+      );
+      expect(resolveRoutePolicy('POST', '/api/v1/memory/embedding', defaultLimits).group).toBe(
+        'global'
+      );
+      expect(resolveRoutePolicy('POST', '/api/v1/memory/reindex', defaultLimits).group).toBe(
+        'retrieval'
+      );
+      expect(resolveRoutePolicy('POST', '/api/v1/memory/reindexing', defaultLimits).group).toBe(
+        'global'
+      );
 
       // Exempt routes boundary matching
       expect(resolveRoutePolicy('GET', '/health', defaultLimits).isExempt).toBe(true);
@@ -246,6 +286,19 @@ describe('API Rate Limiting & Abuse Protection', () => {
   describe('HTTP Rate Limiting Integration', () => {
     function setupPrismaMock(fastify: FastifyInstance) {
       fastify.prisma.$executeRaw = async () => 1;
+      fastify.prisma.session.findUnique = vi.fn().mockImplementation(async ({ where }: any) => {
+        return {
+          id: where.id,
+          userId: where.id,
+          expiresAt: new Date(Date.now() + 600_000),
+          user: {
+            id: where.id,
+            email: 'mock@example.com',
+            name: 'Mock User',
+            deletedAt: null,
+          },
+        };
+      });
       fastify.prisma.user.findUnique = vi.fn().mockImplementation(async ({ where }: any) => {
         return {
           id: where.id,
@@ -341,22 +394,35 @@ describe('API Rate Limiting & Abuse Protection', () => {
         rateLimit: {
           enabled: true,
           globalMax: 1,
-          globalWindowMs: 50, // 50ms test window
+          globalWindowMs: 80, // 80ms test window
         },
       });
       await app.ready();
       setupPrismaMock(app);
 
-      const res1 = await app.inject({ method: 'GET', url: '/api/v1/test-expire' });
+      const isolatedIp = `10.99.${Math.floor(Math.random() * 200) + 1}.${Math.floor(Math.random() * 200) + 1}`;
+      const res1 = await app.inject({
+        method: 'GET',
+        url: '/api/v1/test-expire',
+        remoteAddress: isolatedIp,
+      });
       expect(res1.statusCode).toBe(404);
 
-      const res2 = await app.inject({ method: 'GET', url: '/api/v1/test-expire' });
+      const res2 = await app.inject({
+        method: 'GET',
+        url: '/api/v1/test-expire',
+        remoteAddress: isolatedIp,
+      });
       expect(res2.statusCode).toBe(429);
 
-      // Wait for window to expire
-      await new Promise((r) => setTimeout(r, 60));
+      // Wait for window to expire (with tolerance for Redis PEXPIRE)
+      await new Promise((r) => setTimeout(r, 120));
 
-      const res3 = await app.inject({ method: 'GET', url: '/api/v1/test-expire' });
+      const res3 = await app.inject({
+        method: 'GET',
+        url: '/api/v1/test-expire',
+        remoteAddress: isolatedIp,
+      });
       expect(res3.statusCode).toBe(404); // Quota restored
     });
 
@@ -404,8 +470,16 @@ describe('API Rate Limiting & Abuse Protection', () => {
       await app.ready();
       setupPrismaMock(app);
 
-      const tokenUserA = jwt.sign({ userId: 'user-A', email: 'a@example.com' }, env.JWT_SECRET);
-      const tokenUserB = jwt.sign({ userId: 'user-B', email: 'b@example.com' }, env.JWT_SECRET);
+      const tokenUserA = jwt.sign(
+        { userId: 'user-A', email: 'a@example.com', sid: 'user-A' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
+      );
+      const tokenUserB = jwt.sign(
+        { userId: 'user-B', email: 'b@example.com', sid: 'user-B' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
+      );
 
       // User A request 1
       const resA1 = await app.inject({
@@ -443,8 +517,9 @@ describe('API Rate Limiting & Abuse Protection', () => {
       setupPrismaMock(app);
 
       const tokenUser = jwt.sign(
-        { userId: 'roaming-user', email: 'roam@example.com' },
-        env.JWT_SECRET
+        { userId: 'roaming-user', email: 'roam@example.com', sid: 'roaming-user' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
       );
 
       // From IP 1
@@ -501,8 +576,9 @@ describe('API Rate Limiting & Abuse Protection', () => {
       setupPrismaMock(app);
 
       const token = jwt.sign(
-        { userId: 'events-user', email: 'events@example.com' },
-        env.JWT_SECRET
+        { userId: 'events-user', email: 'events@example.com', sid: 'events-user' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
       );
 
       const res1 = await app.inject({
@@ -546,7 +622,11 @@ describe('API Rate Limiting & Abuse Protection', () => {
       await app.ready();
       setupPrismaMock(app);
 
-      const token = jwt.sign({ userId: 'decision-user', email: 'dec@example.com' }, env.JWT_SECRET);
+      const token = jwt.sign(
+        { userId: 'decision-user', email: 'dec@example.com', sid: 'decision-user' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
+      );
 
       // GET /api/v1/decision/history
       app.prisma.decision.findMany = vi.fn().mockResolvedValue([]) as any;
@@ -580,8 +660,9 @@ describe('API Rate Limiting & Abuse Protection', () => {
       setupPrismaMock(app);
 
       const token = jwt.sign(
-        { userId: 'retrieval-user', email: 'ret@example.com' },
-        env.JWT_SECRET
+        { userId: 'retrieval-user', email: 'ret@example.com', sid: 'retrieval-user' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
       );
 
       // Mock retrieval service
@@ -619,8 +700,9 @@ describe('API Rate Limiting & Abuse Protection', () => {
       setupPrismaMock(app);
 
       const token = jwt.sign(
-        { userId: 'critic-user', email: 'critic@example.com' },
-        env.JWT_SECRET
+        { userId: 'critic-user', email: 'critic@example.com', sid: 'critic-user' },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', issuer: 'interrupt-iq-api', audience: 'interrupt-iq-web' }
       );
 
       app.prisma.memoryEpisode = {
@@ -695,7 +777,7 @@ describe('API Rate Limiting & Abuse Protection', () => {
         const lRes = await app.inject({ method: 'GET', url: '/live' });
         expect(lRes.statusCode).toBe(200);
 
-        const docRes = await app.inject({ method: 'GET', url: '/documentation/static/index.html' });
+        const docRes = await app.inject({ method: 'GET', url: '/documentation' });
         expect(docRes.statusCode).toBe(200);
       }
     });
@@ -883,4 +965,3 @@ describe('API Rate Limiting & Abuse Protection', () => {
     });
   });
 });
-

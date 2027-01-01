@@ -10,7 +10,7 @@ export const CreateContextSnapshotSchema = z.object({
   location: z.string().optional().nullable(),
   motion: z.string().optional().nullable(),
   heartRate: z.number().int().optional().nullable(),
-  
+
   // Extended fields
   currentTask: z.string().optional().nullable(),
   focusLevel: z.number().int().min(0).max(100).optional().nullable(),
@@ -23,7 +23,9 @@ export const CreateContextSnapshotSchema = z.object({
 
 export const ContextHistoryQuerySchema = z.object({
   page: z.preprocess((val) => parseInt(val as string, 10), z.number().int().min(1)).default(1),
-  limit: z.preprocess((val) => parseInt(val as string, 10), z.number().int().min(1).max(100)).default(20),
+  limit: z
+    .preprocess((val) => parseInt(val as string, 10), z.number().int().min(1).max(100))
+    .default(20),
 });
 
 export const PatchContextSnapshotSchema = CreateContextSnapshotSchema.partial();
@@ -44,7 +46,7 @@ export interface ContextSnapshotResponseDto {
   location: string | null;
   motion: string | null;
   heartRate: number | null;
-  
+
   currentTask: string | null;
   focusLevel: number | null;
   calendarStatus: string | null;
@@ -52,6 +54,6 @@ export interface ContextSnapshotResponseDto {
   deviceStatus: string | null;
   manualNotes: string | null;
   metadata: Record<string, any> | null;
-  
+
   createdAt: string;
 }

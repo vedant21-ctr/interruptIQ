@@ -1,174 +1,411 @@
 import {
+  computeEligibleWorkingIntervals,
+  HalfOpenInterval,
+  sumIntervalMinutes,
+} from './time-model';
+import {
   DecisionReview,
+  DerivedCalendarBlock,
   FocusReportMetrics,
   FocusState,
   InterruptionRecord,
   PolicyOutcome,
+  ReviewVerdict,
   ShadowDecision,
+  SimulatedDeliveryInstance,
   UserSettings,
 } from './types';
 
+export interface MetricsCalculationContext {
+  periodStart?: string;
+  periodEnd?: string;
+  calendarBlocks?: DerivedCalendarBlock[];
+  simulatedDeliveries?: SimulatedDeliveryInstance[];
+}
+
+export function isHarmfulVerdict(verdict: ReviewVerdict | string): boolean {
+  return (
+    verdict === 'hurt' ||
+    verdict === 'DISAGREE' ||
+    verdict === 'HARMFUL_DELAY' ||
+    verdict === 'SHOULD_HAVE_DELIVERED_IMMEDIATELY'
+  );
+}
+
+export function isAgreementVerdict(verdict: ReviewVerdict | string): boolean {
+  return verdict === 'fine' || verdict === 'AGREE' || verdict === 'CORRECT';
+}
+
+export function isUncertainVerdict(verdict: ReviewVerdict | string): boolean {
+  return verdict === 'unsure' || verdict === 'UNSURE';
+}
+
 /**
- * Pure function calculating Focus Report metrics.
- * Classifies every metric clearly as MEASURED, DERIVED, or ESTIMATED.
+ * Splits half-open eligible intervals at unique event/delivery timestamps.
+ * Returns the resulting interruption-free intervals within eligible working hours.
+ */
+export function splitIntervalsAtTimestamps(
+  eligibleIntervals: HalfOpenInterval[],
+  timestampsMs: number[]
+): HalfOpenInterval[] {
+  if (eligibleIntervals.length === 0) return [];
+  const uniqueSorted = Array.from(new Set(timestampsMs.filter(Number.isFinite))).sort(
+    (a, b) => a - b
+  );
+  if (uniqueSorted.length === 0) return eligibleIntervals;
+
+  const result: HalfOpenInterval[] = [];
+  for (const iv of eligibleIntervals) {
+    let cursor = iv.startMs;
+    for (const ts of uniqueSorted) {
+      if (ts <= cursor) continue;
+      if (ts >= iv.endMs) break;
+      result.push({ startMs: cursor, endMs: ts });
+      cursor = ts;
+    }
+    if (iv.endMs > cursor) {
+      result.push({ startMs: cursor, endMs: iv.endMs });
+    }
+  }
+  return result;
+}
+
+/**
+ * Pure function calculating Focus Report v2 metrics.
+ * Every metric is explicitly classified as OBSERVED, DERIVED, SIMULATED, ESTIMATED, or UNAVAILABLE.
+ * Eliminates hardcoded placeholder durations (e.g. 480m on empty datasets) and excludes
+ * overnight/weekend/OOO periods from focus opportunity gaps.
  */
 export function calculateFocusReportMetrics(
   records: InterruptionRecord[],
   decisions: ShadowDecision[],
   reviews: DecisionReview[],
-  config: UserSettings
+  config: UserSettings,
+  ctx: MetricsCalculationContext = {}
 ): FocusReportMetrics {
   const totalCount = records.length;
 
-  // 1. Interruptions by Focus State (MEASURED)
+  // 1. Interruptions by Focus State & Source (OBSERVED)
   const stateCounts: Record<FocusState, number> = {
     ooo: 0,
     meeting: 0,
     focus_block: 0,
     quiet_window: 0,
     available: 0,
+    non_working_hours: 0,
+    unknown: 0,
   };
+  const sourceCounts: Record<string, number> = {};
 
-  records.forEach((r) => {
+  for (const r of records) {
     const state = r.stateAtArrival || 'available';
     stateCounts[state] = (stateCounts[state] || 0) + 1;
-  });
+    sourceCounts[r.source] = (sourceCounts[r.source] || 0) + 1;
+  }
 
-  // 2. Policy Outcome Breakdown (DERIVED)
+  // 2. Policy Outcome Breakdown (SIMULATED)
   const outcomeCounts: Record<PolicyOutcome, number> = {
     DELIVER: 0,
     DELAY_TO_MEETING_END: 0,
     DELAY_TO_BOUNDARY: 0,
     BATCH: 0,
   };
-
-  decisions.forEach((d) => {
+  for (const d of decisions) {
     outcomeCounts[d.outcome] = (outcomeCounts[d.outcome] || 0) + 1;
-  });
+  }
 
-  // 3. Estimated Avoidable Share (DERIVED)
+  // 3. Delay Statistics (SIMULATED)
+  const delayedItems = (ctx.simulatedDeliveries || []).filter((d) => d.outcome !== 'DELIVER');
+  const averageDelayVal =
+    delayedItems.length > 0
+      ? Number(
+          (delayedItems.reduce((sum, d) => sum + d.delayMinutes, 0) / delayedItems.length).toFixed(
+            1
+          )
+        )
+      : null;
+  const maxDelayVal =
+    delayedItems.length > 0
+      ? Number(Math.max(...delayedItems.map((d) => d.delayMinutes)).toFixed(1))
+      : null;
+
+  // 4. Eligible Working Intervals & Interruption-Free Opportunities (DERIVED / SIMULATED)
+  const periodStartMs = ctx.periodStart
+    ? new Date(ctx.periodStart).getTime()
+    : records.length > 0
+      ? Math.min(...records.map((r) => new Date(r.receivedAt).getTime()))
+      : NaN;
+  const periodEndMs = ctx.periodEnd
+    ? new Date(ctx.periodEnd).getTime()
+    : records.length > 0
+      ? Math.max(...records.map((r) => new Date(r.receivedAt).getTime())) + 60_000
+      : NaN;
+
+  const eligibleIntervals =
+    Number.isFinite(periodStartMs) && Number.isFinite(periodEndMs) && periodEndMs > periodStartMs
+      ? computeEligibleWorkingIntervals(
+          periodStartMs,
+          periodEndMs,
+          {
+            timezone: config.workingHours.tz || 'UTC',
+            workingDays: config.workingDays ?? [1, 2, 3, 4, 5],
+            workingHours: { start: config.workingHours.start, end: config.workingHours.end },
+            breakPeriods: config.breakPeriods,
+          },
+          ctx.calendarBlocks || []
+        )
+      : [];
+
+  const eligibleWorkingMinutes = Math.round(sumIntervalMinutes(eligibleIntervals));
+
+  const arrivalTimestamps = records.map((r) => new Date(r.receivedAt).getTime());
+  const deliveryTimestamps = ctx.simulatedDeliveries
+    ? ctx.simulatedDeliveries
+        .filter((d) => d.deliveredWithinPeriod)
+        .map((d) => new Date(d.simulatedDeliveryAt).getTime())
+    : decisions
+        .filter((d) => d.outcome === 'DELIVER')
+        .map((d) => new Date(d.wouldDeliverAt).getTime());
+
+  const observedGaps = splitIntervalsAtTimestamps(eligibleIntervals, arrivalTimestamps).map((g) =>
+    Math.round((g.endMs - g.startMs) / 60_000)
+  );
+  const simulatedGaps = splitIntervalsAtTimestamps(eligibleIntervals, deliveryTimestamps).map((g) =>
+    Math.round((g.endMs - g.startMs) / 60_000)
+  );
+
+  const hasGapData = eligibleWorkingMinutes > 0 && totalCount > 0;
+  const longestObservedGap =
+    hasGapData && observedGaps.length > 0 ? Math.max(...observedGaps) : null;
+  const longestSimulatedGap =
+    hasGapData && simulatedGaps.length > 0 ? Math.max(...simulatedGaps) : null;
+  const medianSimulatedGap = hasGapData ? computeMedian(simulatedGaps) : null;
+
+  // 5. Avoidable Share & Review-Based Evaluation
   const avoidableCount =
-    outcomeCounts.DELAY_TO_MEETING_END +
-    outcomeCounts.DELAY_TO_BOUNDARY +
-    outcomeCounts.BATCH;
-  const estimatedAvoidableShare = totalCount > 0 ? avoidableCount / totalCount : 0;
+    outcomeCounts.DELAY_TO_MEETING_END + outcomeCounts.DELAY_TO_BOUNDARY + outcomeCounts.BATCH;
+  const estimatedAvoidableShare =
+    totalCount > 0 ? Number((avoidableCount / totalCount).toFixed(3)) : null;
 
-  // 4. Critical Delay Rate & Adjusted Avoidable Share from User Reviews (DERIVED)
   const reviewedTotal = reviews.length;
-  const hurtReviews = reviews.filter((rv) => rv.verdict === 'hurt').length;
-  const criticalDelayRate = reviewedTotal > 0 ? hurtReviews / reviewedTotal : 0;
+  const hurtReviews = reviews.filter((rv) => isHarmfulVerdict(rv.verdict)).length;
+  const agreeReviews = reviews.filter((rv) => isAgreementVerdict(rv.verdict)).length;
 
-  // Adjusted avoidable count subtracts items confirmed as "hurt"
+  const criticalDelayRate =
+    reviewedTotal > 0 ? Number((hurtReviews / reviewedTotal).toFixed(3)) : null;
+  const reviewAgreementRate =
+    reviewedTotal > 0 ? Number((agreeReviews / reviewedTotal).toFixed(3)) : null;
+  const reviewCoverage =
+    avoidableCount > 0 ? Number(Math.min(1, reviewedTotal / avoidableCount).toFixed(3)) : null;
+
   const adjustedAvoidableCount = Math.max(0, avoidableCount - hurtReviews);
-  const adjustedAvoidableShare = totalCount > 0 ? adjustedAvoidableCount / totalCount : 0;
+  const adjustedAvoidableShare =
+    totalCount > 0 ? Number((adjustedAvoidableCount / totalCount).toFixed(3)) : null;
 
-  // 5. Estimated Recovery Exposure Cost (ESTIMATED)
+  // 6. Estimated Recovery Exposure Cost (ESTIMATED)
   const focusTimeInterrupts = stateCounts.focus_block + stateCounts.quiet_window;
-  const estimatedRecoveryCostMinutes =
-    focusTimeInterrupts * config.recoveryMinutesAssumption;
+  const estimatedRecoveryCostMinutes = focusTimeInterrupts * config.recoveryMinutesAssumption;
 
-  // 6. Fragmentation Score & Longest Protected Block (DERIVED)
-  const { fragmentationScoreMinutes, longestProtectedBlockMinutes } =
-    calculateGapsAndFragmentation(records, decisions);
-
-  // 7. Team @channel Cost (ESTIMATED)
   const broadcastCount = records.filter(
     (r) => r.mentionType === 'channel' || r.mentionType === 'here'
   ).length;
-  const teamChannelCostEngineerHours =
-    (broadcastCount * config.recoveryMinutesAssumption) / 60;
+  const teamChannelCostEngineerHours = Number(
+    ((broadcastCount * config.recoveryMinutesAssumption) / 60).toFixed(1)
+  );
 
   return {
     totalInterruptions: {
       value: totalCount,
-      type: 'MEASURED',
-      description: 'Total inbound Slack notification candidates observed',
+      type: 'OBSERVED',
+      description: 'Total unique inbound notification candidates observed in period',
+    },
+    eligibleWorkingMinutes: {
+      value: eligibleWorkingMinutes,
+      type: 'DERIVED',
+      description: 'Total working-schedule minutes excluding weekends, breaks, and OOO blocks',
     },
     interruptionsByState: {
       value: stateCounts,
-      type: 'MEASURED',
-      description: 'Distribution of interruptions across inferred focus states',
+      type: 'OBSERVED',
+      description: 'Distribution of observed interruptions across inferred focus states',
+    },
+    interruptionsBySource: {
+      value: sourceCounts,
+      type: 'OBSERVED',
+      description: 'Distribution of observed interruptions by source provider',
     },
     outcomeBreakdown: {
       value: outcomeCounts,
-      type: 'DERIVED',
+      type: 'SIMULATED',
       description: 'Counterfactual policy delivery decision distribution',
     },
-    estimatedAvoidableShare: {
-      value: Number(estimatedAvoidableShare.toFixed(3)),
-      type: 'DERIVED',
-      description: 'Fraction of interruptions that could be delayed or batched',
-    },
-    adjustedAvoidableShare: {
-      value: Number(adjustedAvoidableShare.toFixed(3)),
-      type: 'DERIVED',
-      description: 'Avoidable share excluding user-confirmed critical delays',
-    },
-    fragmentationScoreMinutes: {
-      value: fragmentationScoreMinutes,
-      type: 'DERIVED',
-      description: 'Median length of uninterrupted available gaps (minutes)',
-    },
-    longestProtectedBlockMinutes: {
-      value: longestProtectedBlockMinutes,
-      type: 'DERIVED',
-      description: 'Longest continuous focus block without delivered interruptions',
-    },
+    estimatedAvoidableShare:
+      estimatedAvoidableShare !== null
+        ? {
+            value: estimatedAvoidableShare,
+            type: 'SIMULATED',
+            description: 'Simulated fraction of interruptions deferred or batched',
+          }
+        : {
+            value: null,
+            type: 'UNAVAILABLE',
+            description: 'Simulated fraction of interruptions deferred or batched',
+            reason: 'No interruption records observed in period',
+          },
+    adjustedAvoidableShare:
+      adjustedAvoidableShare !== null
+        ? {
+            value: adjustedAvoidableShare,
+            type: 'DERIVED',
+            description: 'Simulated avoidable share excluding user-marked harmful delays',
+          }
+        : {
+            value: null,
+            type: 'UNAVAILABLE',
+            description: 'Simulated avoidable share excluding user-marked harmful delays',
+            reason: 'No interruption records observed in period',
+          },
+    averageDelayMinutes:
+      averageDelayVal !== null
+        ? {
+            value: averageDelayVal,
+            type: 'SIMULATED',
+            description: 'Average simulated deferral duration for delayed/batched events (minutes)',
+          }
+        : {
+            value: null,
+            type: 'UNAVAILABLE',
+            description: 'Average simulated deferral duration for delayed/batched events (minutes)',
+            reason: 'No delayed or batched decisions in period',
+          },
+    maxDelayMinutes:
+      maxDelayVal !== null
+        ? {
+            value: maxDelayVal,
+            type: 'SIMULATED',
+            description: 'Maximum simulated deferral duration for delayed/batched events (minutes)',
+          }
+        : {
+            value: null,
+            type: 'UNAVAILABLE',
+            description: 'Maximum simulated deferral duration for delayed/batched events (minutes)',
+            reason: 'No delayed or batched decisions in period',
+          },
+    fragmentationScoreMinutes:
+      medianSimulatedGap !== null
+        ? {
+            value: medianSimulatedGap,
+            type: 'SIMULATED',
+            description:
+              'Median interruption-free eligible working interval under simulated schedule (minutes)',
+          }
+        : {
+            value: null,
+            type: 'UNAVAILABLE',
+            description:
+              'Median interruption-free eligible working interval under simulated schedule (minutes)',
+            reason: 'Insufficient eligible working hours or events in period',
+          },
+    longestProtectedBlockMinutes:
+      longestSimulatedGap !== null
+        ? {
+            value: longestSimulatedGap,
+            type: 'SIMULATED',
+            description:
+              'Longest eligible working interval without simulated deliveries (focus opportunity, not measured productivity)',
+          }
+        : {
+            value: null,
+            type: 'UNAVAILABLE',
+            description: 'Longest eligible working interval without simulated deliveries',
+            reason: 'Insufficient eligible working hours or events in period',
+          },
+    longestObservedGapMinutes:
+      longestObservedGap !== null
+        ? {
+            value: longestObservedGap,
+            type: 'OBSERVED',
+            description:
+              'Longest eligible working interval without observed incoming interruptions',
+          }
+        : {
+            value: null,
+            type: 'UNAVAILABLE',
+            description:
+              'Longest eligible working interval without observed incoming interruptions',
+            reason: 'Insufficient eligible working hours or events in period',
+          },
+    longestSimulatedGapMinutes:
+      longestSimulatedGap !== null
+        ? {
+            value: longestSimulatedGap,
+            type: 'SIMULATED',
+            description: 'Longest eligible working interval without simulated deliveries',
+          }
+        : {
+            value: null,
+            type: 'UNAVAILABLE',
+            description: 'Longest eligible working interval without simulated deliveries',
+            reason: 'Insufficient eligible working hours or events in period',
+          },
     estimatedRecoveryCostMinutes: {
       value: estimatedRecoveryCostMinutes,
       type: 'ESTIMATED',
-      description: 'Estimated attention residue recovery exposure',
-      assumptionNote: `Based on a ${config.recoveryMinutesAssumption}-minute recovery assumption per focus interrupt`,
+      description: 'Estimated attention residue recovery exposure during focus/quiet states',
+      assumptionNote: `Estimated using ${config.recoveryMinutesAssumption}-minute recovery assumption per focus/quiet interruption`,
     },
-    criticalDelayRate: {
-      value: Number(criticalDelayRate.toFixed(3)),
-      type: 'DERIVED',
-      description: 'Fraction of sampled delayed events marked as "would have hurt"',
-    },
+    criticalDelayRate:
+      criticalDelayRate !== null
+        ? {
+            value: criticalDelayRate,
+            type: 'DERIVED',
+            description: 'Fraction of reviewed decisions marked as harmful delays',
+          }
+        : {
+            value: null,
+            type: 'UNAVAILABLE',
+            description: 'Fraction of reviewed decisions marked as harmful delays',
+            reason: 'No reviewed decisions available',
+          },
+    reviewAgreementRate:
+      reviewAgreementRate !== null
+        ? {
+            value: reviewAgreementRate,
+            type: 'DERIVED',
+            description: 'Fraction of reviewed decisions marked as correct/agree',
+          }
+        : {
+            value: null,
+            type: 'UNAVAILABLE',
+            description: 'Fraction of reviewed decisions marked as correct/agree',
+            reason: 'No reviewed decisions available',
+          },
+    reviewCoverage:
+      reviewCoverage !== null
+        ? {
+            value: reviewCoverage,
+            type: 'DERIVED',
+            description: 'Ratio of reviewed decisions to simulated avoidable decisions',
+          }
+        : {
+            value: null,
+            type: 'UNAVAILABLE',
+            description: 'Ratio of reviewed decisions to simulated avoidable decisions',
+            reason: 'No avoidable decisions in period',
+          },
     teamChannelCostEngineerHours: {
-      value: Number(teamChannelCostEngineerHours.toFixed(1)),
+      value: teamChannelCostEngineerHours,
       type: 'ESTIMATED',
-      description: 'Estimated engineering hours impacted by broadcast @channel mentions',
+      description: 'Estimated single-user engineering hours exposed to @channel/@here broadcasts',
+      assumptionNote: `Based on ${config.recoveryMinutesAssumption}-minute recovery assumption per broadcast mention`,
     },
   };
 }
 
-function calculateGapsAndFragmentation(
-  records: InterruptionRecord[],
-  decisions: ShadowDecision[]
-): { fragmentationScoreMinutes: number; longestProtectedBlockMinutes: number } {
-  if (records.length === 0) {
-    return { fragmentationScoreMinutes: 480, longestProtectedBlockMinutes: 480 };
-  }
-
-  const decisionMap = new Map<string, PolicyOutcome>();
-  decisions.forEach((d) => decisionMap.set(d.interruptionId, d.outcome));
-
-  // Delivered timestamps under counterfactual policy
-  const deliveredTimestamps = records
-    .filter((r) => decisionMap.get(r.id) === 'DELIVER')
-    .map((r) => new Date(r.receivedAt).getTime())
-    .sort((a, b) => a - b);
-
-  if (deliveredTimestamps.length <= 1) {
-    return { fragmentationScoreMinutes: 240, longestProtectedBlockMinutes: 480 };
-  }
-
-  const gaps: number[] = [];
-  for (let i = 1; i < deliveredTimestamps.length; i++) {
-    const gapMin = (deliveredTimestamps[i] - deliveredTimestamps[i - 1]) / (1000 * 60);
-    gaps.push(gapMin);
-  }
-
-  gaps.sort((a, b) => a - b);
-
-  const mid = Math.floor(gaps.length / 2);
-  const medianGap =
-    gaps.length % 2 !== 0 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
-  const longestGap = gaps.length > 0 ? Math.max(...gaps) : 0;
-
-  return {
-    fragmentationScoreMinutes: Math.round(medianGap),
-    longestProtectedBlockMinutes: Math.round(longestGap),
-  };
+function computeMedian(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const val = sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return Math.round(val);
 }

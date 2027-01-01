@@ -25,9 +25,7 @@ const prismaPlugin: FastifyPluginAsync = async (fastify) => {
 
   fastify.addHook('onClose', async (server) => {
     try {
-      if (process.env.NODE_ENV !== 'test') {
-        await server.prisma.$disconnect();
-      }
+      await server.prisma.$disconnect();
     } catch (err) {
       // Ignore disconnect errors on close
     }

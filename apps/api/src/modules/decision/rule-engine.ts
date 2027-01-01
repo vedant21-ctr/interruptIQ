@@ -43,14 +43,14 @@ export class RuleEngine {
       return false;
     }
 
-    const results = schema.conditions.map(cond => this.evaluateCondition(cond, event, context));
+    const results = schema.conditions.map((cond) => this.evaluateCondition(cond, event, context));
 
     if (schema.operator === 'OR') {
-      return results.some(r => r === true);
+      return results.some((r) => r === true);
     }
 
     // Default to AND
-    return results.every(r => r === true);
+    return results.every((r) => r === true);
   }
 
   private static evaluateCondition(
@@ -88,7 +88,7 @@ export class RuleEngine {
 
     switch (operator) {
       case 'eq':
-        return typeof actualValue === 'number' 
+        return typeof actualValue === 'number'
           ? actualValue === Number(value)
           : valString === condString;
       case 'neq':
