@@ -81,13 +81,13 @@ jobs:
       - name: Run ESLint
         run: pnpm run lint
 
-      - name: Run TypeScript typecheck
-        run: pnpm run typecheck
-
       - name: Run workspace production build
         run: |
           pnpm run build
           test -f apps/api/dist/worker.js
+
+      - name: Run TypeScript typecheck
+        run: pnpm run typecheck
 
       - name: Run unit and integration tests with coverage
         run: pnpm run test:coverage
