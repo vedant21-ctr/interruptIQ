@@ -40,6 +40,13 @@ export const DEFAULT_ATTENTION_PREFERENCES: UserAttentionPreferences = {
   incidentChannelKeywords: ['incident', 'oncall'],
   recoveryMinutesAssumption: 23,
   defaultPolicyPreset: 'BALANCED',
+  priorityRepositories: [],
+  includedRepositories: [],
+  excludedRepositories: [],
+  prioritizeReviewRequests: true,
+  prioritizeMentions: true,
+  prioritizeAssignments: true,
+  batchGeneralGithubActivity: true,
 };
 
 export interface GenerateFocusReportOptions {
@@ -123,6 +130,16 @@ export function normalizeAttentionPreferences(raw: unknown): UserAttentionPrefer
     defaultPolicyPreset: ['BALANCED', 'DEEP_FOCUS', 'RESPONSIVE'].includes(obj.defaultPolicyPreset)
       ? obj.defaultPolicyPreset
       : DEFAULT_ATTENTION_PREFERENCES.defaultPolicyPreset,
+    priorityRepositories: Array.isArray(obj.priorityRepositories) ? obj.priorityRepositories : [],
+    includedRepositories: Array.isArray(obj.includedRepositories) ? obj.includedRepositories : [],
+    excludedRepositories: Array.isArray(obj.excludedRepositories) ? obj.excludedRepositories : [],
+    prioritizeReviewRequests:
+      typeof obj.prioritizeReviewRequests === 'boolean' ? obj.prioritizeReviewRequests : true,
+    prioritizeMentions: typeof obj.prioritizeMentions === 'boolean' ? obj.prioritizeMentions : true,
+    prioritizeAssignments:
+      typeof obj.prioritizeAssignments === 'boolean' ? obj.prioritizeAssignments : true,
+    batchGeneralGithubActivity:
+      typeof obj.batchGeneralGithubActivity === 'boolean' ? obj.batchGeneralGithubActivity : true,
   };
 }
 
@@ -151,6 +168,13 @@ function buildUserSettings(
     incidentChannelKeywords: prefs.incidentChannelKeywords,
     batchWindows: ['11:30', '16:30'],
     policyPreset: prefs.defaultPolicyPreset,
+    priorityRepositories: prefs.priorityRepositories,
+    includedRepositories: prefs.includedRepositories,
+    excludedRepositories: prefs.excludedRepositories,
+    prioritizeReviewRequests: prefs.prioritizeReviewRequests,
+    prioritizeMentions: prefs.prioritizeMentions,
+    prioritizeAssignments: prefs.prioritizeAssignments,
+    batchGeneralGithubActivity: prefs.batchGeneralGithubActivity,
     ...override,
   };
 }
@@ -313,7 +337,7 @@ export class FocusReportService {
         userId: e.userId,
         receivedAt: e.timestamp.toISOString(),
         source: (e.source || 'slack').toLowerCase(),
-        channelId: metadata.channelId,
+        channelId: metadata.github?.repositoryFullName || metadata.channelId,
         channelType: ['dm', 'group_dm', 'private', 'public'].includes(channelType)
           ? channelType
           : 'public',
@@ -325,6 +349,7 @@ export class FocusReportService {
         hasUrgencySignal,
         slackPermalink,
         isIncidentChannel: metadata.isIncidentChannel ?? false,
+        ...(metadata.github ? { githubMetadata: metadata.github } : {}),
       };
     });
 

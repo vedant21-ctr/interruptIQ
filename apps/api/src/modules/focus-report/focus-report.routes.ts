@@ -69,6 +69,13 @@ const UpdateAttentionPreferencesSchema = z.object({
   recoveryMinutesAssumption: z.number().int().min(1).max(120).optional(),
   defaultPolicyPreset: PolicyPresetSchema.optional(),
   onboardingCompleted: z.boolean().optional(),
+  priorityRepositories: z.array(z.string().min(1)).max(100).optional(),
+  includedRepositories: z.array(z.string().min(1)).max(100).optional(),
+  excludedRepositories: z.array(z.string().min(1)).max(100).optional(),
+  prioritizeReviewRequests: z.boolean().optional(),
+  prioritizeMentions: z.boolean().optional(),
+  prioritizeAssignments: z.boolean().optional(),
+  batchGeneralGithubActivity: z.boolean().optional(),
 });
 
 export async function focusReportRoutes(fastify: FastifyInstance) {

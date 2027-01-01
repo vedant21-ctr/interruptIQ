@@ -1,5 +1,5 @@
-export type SupportedIntegrationProvider = 'slack' | 'google';
-export type FutureIntegrationProvider = 'github' | 'gmail' | 'linear' | 'vscode';
+export type SupportedIntegrationProvider = 'slack' | 'google' | 'github';
+export type FutureIntegrationProvider = 'gmail' | 'linear' | 'vscode';
 export type IntegrationProviderId = SupportedIntegrationProvider | FutureIntegrationProvider;
 
 export type IntegrationConnectionStatus =
@@ -24,6 +24,10 @@ export interface IntegrationSyncState {
   calendarId?: string;
   lastSyncDurationMs?: number;
   rateLimitResetAt?: string | null;
+  rateLimitRemaining?: number | null;
+  pollIntervalSeconds?: number | null;
+  nextPollAt?: string | null;
+  lastModified?: string | null;
   lastJobId?: string | null;
   coverageNotes?: string;
 }

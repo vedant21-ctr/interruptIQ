@@ -43,11 +43,21 @@ export function createIntegrationWorker(prisma: PrismaClient, concurrency = 4) {
         switch (payload.type) {
           case 'slack.initial_sync':
           case 'google.initial_sync':
+          case 'github.initial_sync':
             return await service.runHistoricalSync(payload.userId, payload.provider, 'historical');
 
           case 'slack.incremental_sync':
           case 'google.incremental_sync':
             return await service.runHistoricalSync(payload.userId, payload.provider, 'incremental');
+
+          case 'github.incremental_sync': {
+            const conn = await repository.findConnection(payload.userId, 'github');
+            const nextPollAt = conn?.syncState?.nextPollAt;
+            if (nextPollAt && new Date(nextPollAt).getTime() > Date.now() + 2000) {
+              return { skipped: true, reason: 'respecting_x_poll_interval', nextPollAt };
+            }
+            return await service.runHistoricalSync(payload.userId, 'github', 'incremental');
+          }
 
           case 'slack.event_process':
             return await repository.persistNormalizedInterruptionWithDecision(
@@ -91,22 +101,31 @@ export function createIntegrationWorker(prisma: PrismaClient, concurrency = 4) {
 export async function schedulePeriodicSyncs(prisma: PrismaClient): Promise<number> {
   const active = await prisma.integrationConnection.findMany({
     where: {
-      provider: { in: ['google', 'slack'] },
+      provider: { in: ['google', 'slack', 'github'] },
       status: { in: ['CONNECTED', 'PARTIALLY_SYNCED', 'connected'] },
     },
-    select: { userId: true, provider: true },
+    select: { userId: true, provider: true, syncState: true },
   });
 
   const queue = getIntegrationQueue();
   for (const conn of active) {
-    const provider = conn.provider as 'google' | 'slack';
+    const provider = conn.provider as 'google' | 'slack' | 'github';
     const jobData: IntegrationJobPayload =
       provider === 'google'
         ? { type: 'google.incremental_sync', userId: conn.userId, provider: 'google' }
-        : { type: 'slack.incremental_sync', userId: conn.userId, provider: 'slack' };
+        : provider === 'github'
+          ? { type: 'github.incremental_sync', userId: conn.userId, provider: 'github' }
+          : { type: 'slack.incremental_sync', userId: conn.userId, provider: 'slack' };
+
+    const pollSec =
+      provider === 'github' && typeof (conn.syncState as any)?.pollIntervalSeconds === 'number'
+        ? Math.max(60, (conn.syncState as any).pollIntervalSeconds)
+        : 15 * 60;
+    const everyMs = provider === 'github' ? Math.max(pollSec * 1000, 60_000) : 15 * 60 * 1000;
+
     await queue.upsertJobScheduler(
       `periodic_${provider}_${conn.userId}`,
-      { every: 15 * 60 * 1000 },
+      { every: everyMs },
       {
         name: jobData.type,
         data: jobData,

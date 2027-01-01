@@ -6,6 +6,7 @@ import {
   BarChart3,
   Calendar,
   CheckCircle2,
+  GitBranch,
   Inbox,
   Lock,
   MessageSquare,
@@ -20,7 +21,7 @@ const STEPS = [
   {
     step: '01',
     title: 'Connect authorized data sources',
-    desc: 'Link Slack and Google Calendar via OAuth 2.0 + PKCE with least-privilege read-only scopes.',
+    desc: 'Link Slack, Google Calendar, and GitHub Notifications with least-privilege read-only access.',
   },
   {
     step: '02',
@@ -197,11 +198,11 @@ export function HomePage() {
         <div className="space-y-2 max-w-xl">
           <h2 className="text-2xl font-semibold tracking-tight">Authorized Integrations</h2>
           <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
-            Slack and Google Calendar are implemented with AES-256-GCM encrypted credentials.
-            Additional developer tools are planned.
+            Slack, Google Calendar, and GitHub Notifications are implemented with AES-256-GCM
+            encrypted credentials. Additional developer tools are planned.
           </p>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Card className="flex items-start justify-between gap-4">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
@@ -229,9 +230,23 @@ export function HomePage() {
             </div>
             <Badge variant="success">Implemented</Badge>
           </Card>
+
+          <Card className="flex items-start justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <GitBranch className="w-4 h-4 text-sky-400" />
+                <h3 className="text-sm font-semibold">GitHub Notifications</h3>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Conditional polling via Classic PAT (`notifications` scope) for review requests,
+                mentions, assignments, and security alerts without storing source code.
+              </p>
+            </div>
+            <Badge variant="success">Implemented</Badge>
+          </Card>
         </div>
         <div className="text-xs text-[var(--text-muted)]">
-          Planned future adapters: GitHub, Gmail, Linear, VS Code.
+          Planned future adapters: Gmail, Linear, VS Code.
         </div>
       </section>
 

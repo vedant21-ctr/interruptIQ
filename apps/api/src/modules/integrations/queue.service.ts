@@ -17,6 +17,11 @@ export type IntegrationJobPayload =
       provider: 'google';
     }
   | {
+      type: 'github.initial_sync' | 'github.incremental_sync';
+      userId: string;
+      provider: 'github';
+    }
+  | {
       type: 'slack.event_process';
       userId: string;
       provider: 'slack';

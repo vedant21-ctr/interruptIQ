@@ -22,6 +22,9 @@ export function PoliciesPage() {
   const [sendersText, setSendersText] = useState('');
   const [channelsText, setChannelsText] = useState('');
   const [incidentText, setIncidentText] = useState('');
+  const [priorityReposText, setPriorityReposText] = useState('');
+  const [includedReposText, setIncludedReposText] = useState('');
+  const [excludedReposText, setExcludedReposText] = useState('');
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['attention-preferences'],
@@ -34,6 +37,9 @@ export function PoliciesPage() {
       setSendersText((data.prioritySenders || []).join(', '));
       setChannelsText((data.priorityChannels || []).join(', '));
       setIncidentText((data.incidentChannelKeywords || []).join(', '));
+      setPriorityReposText((data.priorityRepositories || []).join(', '));
+      setIncludedReposText((data.includedRepositories || []).join(', '));
+      setExcludedReposText((data.excludedRepositories || []).join(', '));
     }
   }, [data, form]);
 
@@ -84,6 +90,13 @@ export function PoliciesPage() {
       prioritySenders: parseCsv(sendersText),
       priorityChannels: parseCsv(channelsText),
       incidentChannelKeywords: parseCsv(incidentText),
+      priorityRepositories: parseCsv(priorityReposText),
+      includedRepositories: parseCsv(includedReposText),
+      excludedRepositories: parseCsv(excludedReposText),
+      prioritizeReviewRequests: form.prioritizeReviewRequests ?? true,
+      prioritizeMentions: form.prioritizeMentions ?? true,
+      prioritizeAssignments: form.prioritizeAssignments ?? true,
+      batchGeneralGithubActivity: form.batchGeneralGithubActivity ?? true,
     });
   };
 
@@ -245,6 +258,76 @@ export function PoliciesPage() {
               placeholder="incident, oncall, sev1"
             />
           </div>
+        </div>
+      </Card>
+
+      <Card className="space-y-4">
+        <h3 className="text-sm font-semibold">GitHub Repository &amp; Developer Preferences</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+              Priority Repositories (comma-separated owner/repo)
+            </label>
+            <Input
+              value={priorityReposText}
+              onChange={(e) => setPriorityReposText(e.target.value)}
+              placeholder="acme/core-api"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+              Included Repositories (optional allowlist)
+            </label>
+            <Input
+              value={includedReposText}
+              onChange={(e) => setIncludedReposText(e.target.value)}
+              placeholder="acme/core-api, acme/web"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+              Excluded Repositories (ignored during sync)
+            </label>
+            <Input
+              value={excludedReposText}
+              onChange={(e) => setExcludedReposText(e.target.value)}
+              placeholder="acme/noisy-bot-repo"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.prioritizeReviewRequests ?? true}
+              onChange={(e) => setForm({ ...form, prioritizeReviewRequests: e.target.checked })}
+            />
+            Prioritize PR review_requested notifications during focus
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.prioritizeMentions ?? true}
+              onChange={(e) => setForm({ ...form, prioritizeMentions: e.target.checked })}
+            />
+            Prioritize direct GitHub @mentions during focus
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.prioritizeAssignments ?? true}
+              onChange={(e) => setForm({ ...form, prioritizeAssignments: e.target.checked })}
+            />
+            Prioritize issue/PR assignment notifications
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.batchGeneralGithubActivity ?? true}
+              onChange={(e) => setForm({ ...form, batchGeneralGithubActivity: e.target.checked })}
+            />
+            Batch general subscribed GitHub repository activity
+          </label>
         </div>
       </Card>
 

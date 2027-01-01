@@ -14,7 +14,11 @@ import {
 } from './oauth-state.service';
 
 const ConnectParamSchema = z.object({
-  provider: z.enum(['slack', 'google']),
+  provider: z.enum(['slack', 'google', 'github']),
+});
+
+const GitHubConnectBodySchema = z.object({
+  accessToken: z.string().min(10, 'GitHub Personal Access Token is required').max(512),
 });
 
 const ConnectQuerySchema = z.object({
@@ -65,6 +69,11 @@ export async function integrationsRoutes(fastify: FastifyInstance) {
   // GET /api/v1/integrations/:provider/connect - Get OAuth Authorization URL
   fastify.get('/:provider/connect', { preHandler: [authenticate] }, async (request, reply) => {
     const { provider } = ConnectParamSchema.parse(request.params);
+    if (provider === 'github') {
+      throw new BadRequestError(
+        'GitHub uses Classic Personal Access Token connection via POST /api/v1/integrations/github/connect'
+      );
+    }
     const { redirect } = ConnectQuerySchema.parse(request.query || {});
     const userId = request.user.id;
 
@@ -83,6 +92,11 @@ export async function integrationsRoutes(fastify: FastifyInstance) {
   // GET /api/v1/integrations/:provider/callback - OAuth Callback Handler
   fastify.get('/:provider/callback', async (request, reply) => {
     const { provider } = ConnectParamSchema.parse(request.params);
+    if (provider === 'github') {
+      throw new BadRequestError(
+        'GitHub uses Classic Personal Access Token connection via POST /api/v1/integrations/github/connect'
+      );
+    }
     const parsedQuery = CallbackQuerySchema.safeParse(request.query);
     if (!parsedQuery.success) {
       throw new BadRequestError('Invalid OAuth callback parameters');
@@ -119,6 +133,16 @@ export async function integrationsRoutes(fastify: FastifyInstance) {
       success: true,
       message: `Successfully connected ${provider} integration`,
       redirectUrl: stateRecord.redirectUrl,
+      connection,
+    });
+  });
+
+  // POST /api/v1/integrations/github/connect - Connect or replace GitHub Classic PAT
+  fastify.post('/github/connect', { preHandler: [authenticate] }, async (request, reply) => {
+    const body = GitHubConnectBodySchema.parse(request.body);
+    const connection = await service.connectGitHubWithToken(request.user.id, body.accessToken);
+    return reply.send({
+      success: true,
       connection,
     });
   });

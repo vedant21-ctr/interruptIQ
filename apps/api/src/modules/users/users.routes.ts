@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { authenticate, SESSION_COOKIE_NAME } from '../auth/auth.middleware';
 import { BadRequestError, UnauthorizedError } from '../../errors/app-error';
 import { cacheService } from '../../services/cache.service';
+import { getIntegrationQueue } from '../integrations/queue.service';
 
 const UpdateProfileSchema = z.object({
   name: z.string().min(1, 'Name cannot be empty').optional(),
@@ -266,6 +267,13 @@ export async function usersRoutes(fastify: FastifyInstance) {
 
     for (const s of sessions) {
       await cacheService.set(`session:revoked:${s.id}`, true, 12 * 3600).catch(() => {});
+    }
+
+    if (cacheService.getRedisClient()) {
+      const queue = getIntegrationQueue();
+      for (const provider of ['slack', 'google', 'github']) {
+        await queue.removeJobScheduler(`periodic_${provider}_${userId}`).catch(() => {});
+      }
     }
 
     reply.header(

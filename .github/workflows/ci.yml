@@ -128,8 +128,8 @@ jobs:
       - name: Start isolated local stack (Postgres, Redis, Mailpit, API, Worker, Web)
         env:
           ALLOW_MOCK_INTEGRATIONS: 'true'
-          JWT_SECRET: ci-e2e-jwt-secret-key-do-not-use-in-prod
-          TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          JWT_SECRET: ci-e2e-jwt-signing-key-2026-test-987654
+          TOKEN_ENCRYPTION_KEY: a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90
         run: |
           docker compose up -d --build
           for i in $(seq 1 30); do

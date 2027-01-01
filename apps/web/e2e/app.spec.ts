@@ -187,4 +187,44 @@ test.describe('Phase 5 Public Website, Account Lifecycle & App E2E Suite', () =>
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
   });
+
+  test('Phase 6: GitHub integration UI, repository preferences, and Developer Queue', async ({
+    page,
+  }) => {
+    await page.goto('/integrations');
+    await expect(page.getByRole('heading', { name: 'GitHub Notifications' })).toBeVisible();
+
+    const email = `e2e-gh-${Date.now()}@example.com`;
+    const password = 'StrongPassword!123';
+
+    await page.goto('/register');
+    await page.getByLabel('Full name').fill('GitHub E2E User');
+    await page.getByLabel('Work email').fill(email);
+    await page.getByLabel(/^Password$/i).fill(password);
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page).toHaveURL(/\/app\/onboarding/, { timeout: 15_000 });
+
+    await page.goto('/app/integrations');
+    const patInput = page.getByLabel(/GitHub Classic Personal Access Token/i);
+    await expect(patInput).toBeVisible({ timeout: 10_000 });
+    await expect(patInput).toHaveAttribute('type', 'password');
+    await expect(page.getByRole('link', { name: /GitHub Token Settings/i })).toHaveAttribute(
+      'href',
+      'https://github.com/settings/tokens'
+    );
+
+    await page.goto('/app/policies');
+    await expect(page.getByText('GitHub Repository & Developer Preferences')).toBeVisible({
+      timeout: 10_000,
+    });
+    const repoInput = page.getByPlaceholder('acme/core-api', { exact: true });
+    await repoInput.fill('acme/core-api');
+    await page.getByRole('button', { name: /Save Policy Preferences/i }).click();
+    await expect(page.getByText(/Policy preferences saved/i)).toBeVisible({ timeout: 10_000 });
+
+    await page.goto('/app/inbox');
+    await page.getByRole('button', { name: /Developer Queue/i }).click();
+    await expect(page.getByLabel('Filter by repository')).toBeVisible();
+    await expect(page.getByLabel('Filter by GitHub reason')).toBeVisible();
+  });
 });

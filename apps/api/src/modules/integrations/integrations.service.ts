@@ -14,10 +14,11 @@ import {
 import { IntegrationsRepository } from './integrations.repository';
 import { GoogleCalendarAdapter } from './google/google.adapter';
 import { SlackAdapter } from './slack/slack.adapter';
+import { GitHubAdapter, GitHubNormalizedSyncResult } from './github/github.adapter';
 import { normalizeSlackMessage } from './slack/slack.normalizer';
 import { cacheService } from '../../services/cache.service';
 import { lockService } from '../../services/lock.service';
-import { enqueueIntegrationJob, WORKER_HEARTBEAT_KEY } from './queue.service';
+import { enqueueIntegrationJob, getIntegrationQueue, WORKER_HEARTBEAT_KEY } from './queue.service';
 import { logger } from '../../config/logger';
 
 export interface NormalizedSyncResultSummary {
@@ -33,14 +34,16 @@ export class IntegrationsService {
   private repository: IntegrationsRepository;
   private slackAdapter: SlackAdapter;
   private googleAdapter: GoogleCalendarAdapter;
+  private githubAdapter: GitHubAdapter;
 
   constructor(
     repository: IntegrationsRepository,
-    adapters?: { slack?: SlackAdapter; google?: GoogleCalendarAdapter }
+    adapters?: { slack?: SlackAdapter; google?: GoogleCalendarAdapter; github?: GitHubAdapter }
   ) {
     this.repository = repository;
     this.slackAdapter = adapters?.slack ?? new SlackAdapter();
     this.googleAdapter = adapters?.google ?? new GoogleCalendarAdapter();
+    this.githubAdapter = adapters?.github ?? new GitHubAdapter();
   }
 
   private getConfigMap(): Record<
@@ -56,6 +59,56 @@ export class IntegrationsService {
         configured: this.googleAdapter.isConfigured(),
         setupInstructions: this.googleAdapter.getSetupInstructions(),
       },
+      github: {
+        configured: this.githubAdapter.isConfigured(),
+        setupInstructions: this.githubAdapter.getSetupInstructions(),
+      },
+    };
+  }
+
+  async connectGitHubWithToken(userId: string, accessToken: string): Promise<ConnectionStatusDto> {
+    let validated;
+    try {
+      validated = await this.githubAdapter.validatePersonalAccessToken(accessToken);
+    } catch (err: any) {
+      if (err instanceof ProviderIntegrationError) {
+        throw new BadRequestError(err.message);
+      }
+      throw err;
+    }
+
+    const connection = await this.repository.upsertConnection({
+      userId,
+      provider: 'github',
+      providerAccountId: validated.providerAccountId,
+      accountLabel: validated.accountLabel,
+      accessToken: accessToken.trim(),
+      scopes: validated.scopes,
+      status: 'CONNECTED',
+      syncCursor: null,
+      syncState: { phase: 'idle', partial: false, pollIntervalSeconds: 60 },
+    });
+
+    this.triggerSync(userId, 'github', 'historical').catch((err) => {
+      logger.warn({ err: err?.message, provider: 'github', userId }, 'Initial GitHub sync failed');
+    });
+
+    const cfg = this.getConfigMap().github;
+    return {
+      provider: 'github',
+      configured: cfg.configured,
+      status: 'CONNECTED',
+      providerAccountId: connection.providerAccountId,
+      workspaceExternalId: connection.workspaceExternalId,
+      enterpriseId: connection.enterpriseId,
+      accountLabel: connection.accountLabel,
+      scopes: connection.scopes,
+      lastSyncedAt: connection.lastSyncedAt?.toISOString() || null,
+      pausedAt: null,
+      errorMessage: null,
+      lastErrorCode: null,
+      syncState: (connection.syncState as IntegrationSyncState) ?? null,
+      createdAt: connection.createdAt.toISOString(),
     };
   }
 
@@ -162,8 +215,15 @@ export class IntegrationsService {
         await this.slackAdapter.revokeConnection(existing.accessToken);
       } else if (provider === 'google' && existing.accessToken) {
         await this.googleAdapter.revokeConnection(existing.accessToken);
+      } else if (provider === 'github' && existing.accessToken) {
+        await this.githubAdapter.revokeConnection();
       }
       await this.repository.deleteConnection(userId, provider);
+    }
+    if (cacheService.getRedisClient()) {
+      await getIntegrationQueue()
+        .removeJobScheduler(`periodic_${provider}_${userId}`)
+        .catch(() => {});
     }
   }
 
@@ -280,9 +340,13 @@ export class IntegrationsService {
           ? mode === 'historical'
             ? 'slack.initial_sync'
             : 'slack.incremental_sync'
-          : mode === 'historical'
-            ? 'google.initial_sync'
-            : 'google.incremental_sync';
+          : provider === 'github'
+            ? mode === 'historical'
+              ? 'github.initial_sync'
+              : 'github.incremental_sync'
+            : mode === 'historical'
+              ? 'google.initial_sync'
+              : 'google.incremental_sync';
       const bucket = Math.floor(Date.now() / 5000);
       const jobId = `sync_${provider}_${userId}_${mode}_${bucket}`;
       await enqueueIntegrationJob({ type: jobType, userId, provider } as any, jobId);
@@ -348,6 +412,17 @@ export class IntegrationsService {
 
       if (provider === 'slack') {
         syncResult = await this.slackAdapter.fetchHistoricalData(userId, tokens, { start, end });
+      } else if (provider === 'github') {
+        if (requestedMode === 'incremental' && connection.syncCursor) {
+          syncResult = await this.githubAdapter.fetchIncrementalData(
+            userId,
+            tokens,
+            connection.syncCursor
+          );
+        } else {
+          actualMode = 'historical';
+          syncResult = await this.githubAdapter.fetchHistoricalData(userId, tokens, { start, end });
+        }
       } else if (requestedMode === 'incremental' && connection.syncCursor) {
         try {
           syncResult = await this.googleAdapter.fetchIncrementalData(
@@ -411,6 +486,12 @@ export class IntegrationsService {
       }
 
       const finalStatus = syncResult.partial ? 'PARTIALLY_SYNCED' : 'CONNECTED';
+      const githubMeta = (syncResult as GitHubNormalizedSyncResult).githubSyncMeta;
+      const pollIntervalSeconds = githubMeta?.pollIntervalSeconds ?? undefined;
+      const nextPollAt = pollIntervalSeconds
+        ? new Date(Date.now() + pollIntervalSeconds * 1000).toISOString()
+        : undefined;
+
       await this.repository.updateConnectionStatus(userId, provider, finalStatus, {
         lastSyncedAt: new Date(),
         syncCursor: syncResult.nextSyncToken ?? connection.syncCursor ?? null,
@@ -421,6 +502,10 @@ export class IntegrationsService {
           totalChannels: syncResult.totalChannels,
           partial: Boolean(syncResult.partial),
           rateLimitResetAt: syncResult.rateLimitResetAt ?? null,
+          rateLimitRemaining: githubMeta?.rateLimitRemaining ?? null,
+          pollIntervalSeconds: pollIntervalSeconds ?? null,
+          nextPollAt: nextPollAt ?? null,
+          lastModified: githubMeta?.lastModified ?? null,
           lastSyncDurationMs: Date.now() - startedAt,
           coverageNotes: syncResult.coverageNotes,
         },

@@ -148,7 +148,7 @@ export class IntegrationsRepository {
     });
     const byProvider = new Map(connections.map((c) => [c.provider, c]));
 
-    const providers: SupportedIntegrationProvider[] = ['slack', 'google'];
+    const providers: SupportedIntegrationProvider[] = ['slack', 'google', 'github'];
     return providers.map((provider) => {
       const cfg = configMap[provider];
       const c = byProvider.get(provider);
@@ -320,14 +320,58 @@ export class IntegrationsRepository {
       deliveryId?: string;
     }
   ): Promise<{ eventId: string; created: boolean }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: item.userId },
+      select: { attentionPreferences: true, deletedAt: true },
+    });
+    if (!user || user.deletedAt) {
+      return { eventId: '', created: false };
+    }
+    const rawPrefs = (user.attentionPreferences as Record<string, any>) || {};
+
+    // Respect repository include/exclude preferences for GitHub notifications
+    const isGitHub = item.source === 'github' && Boolean(item.githubMetadata);
+    if (isGitHub && item.githubMetadata) {
+      const repo = item.githubMetadata.repositoryFullName;
+      const excluded: string[] = Array.isArray(rawPrefs.excludedRepositories)
+        ? rawPrefs.excludedRepositories
+        : [];
+      const included: string[] = Array.isArray(rawPrefs.includedRepositories)
+        ? rawPrefs.includedRepositories
+        : [];
+      if (excluded.includes(repo) || (included.length > 0 && !included.includes(repo))) {
+        return { eventId: '', created: false };
+      }
+    }
+
+    const title = isGitHub
+      ? `GitHub ${item.githubMetadata!.subjectType} (${item.githubMetadata!.reason})`
+      : `Slack ${item.channelType} (${item.mentionType})`;
+    const body = isGitHub
+      ? `Repo: ${item.githubMetadata!.repositoryFullName}, Reason: ${item.githubMetadata!.reason}`
+      : `Mention: ${item.mentionType}, Urgency: ${item.hasUrgencySignal}`;
+    const source = isGitHub ? 'GitHub' : 'Slack';
+    const category =
+      item.hasUrgencySignal || item.isIncidentChannel
+        ? 'urgent'
+        : isGitHub
+          ? 'development'
+          : 'social';
+    const priority =
+      item.githubMetadata?.reason === 'security_alert' ||
+      item.hasUrgencySignal ||
+      item.isIncidentChannel
+        ? 'high'
+        : 'medium';
+
     const { event, created } = await this.createNormalizedEvent({
       userId: item.userId,
-      title: `Slack ${item.channelType} (${item.mentionType})`,
-      body: `Mention: ${item.mentionType}, Urgency: ${item.hasUrgencySignal}`,
+      title,
+      body,
       sender: item.senderId,
-      category: item.hasUrgencySignal || item.isIncidentChannel ? 'urgent' : 'social',
-      source: 'Slack',
-      priority: item.hasUrgencySignal || item.isIncidentChannel ? 'high' : 'medium',
+      category,
+      source,
+      priority,
       providerEventId: item.id,
       deliveryId: options.deliveryId,
       ingestionMode: options.ingestionMode,
@@ -340,6 +384,7 @@ export class IntegrationsRepository {
         isIncidentChannel: item.isIncidentChannel ?? false,
         senderTier: item.senderTier,
         ingestionMode: options.ingestionMode,
+        ...(item.githubMetadata ? { github: item.githubMetadata } : {}),
       },
       timestamp: new Date(item.receivedAt),
     });
@@ -348,11 +393,6 @@ export class IntegrationsRepository {
       return { eventId: event.id, created: false };
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: item.userId },
-      select: { attentionPreferences: true },
-    });
-    const rawPrefs = (user?.attentionPreferences as Record<string, any>) || {};
     const settings: UserSettings = {
       userId: item.userId,
       workingHours: {
@@ -375,6 +415,19 @@ export class IntegrationsRepository {
         : ['incident', 'oncall'],
       batchWindows: ['11:30', '16:30'],
       policyPreset: rawPrefs.defaultPolicyPreset || 'BALANCED',
+      priorityRepositories: Array.isArray(rawPrefs.priorityRepositories)
+        ? rawPrefs.priorityRepositories
+        : [],
+      includedRepositories: Array.isArray(rawPrefs.includedRepositories)
+        ? rawPrefs.includedRepositories
+        : [],
+      excludedRepositories: Array.isArray(rawPrefs.excludedRepositories)
+        ? rawPrefs.excludedRepositories
+        : [],
+      prioritizeReviewRequests: rawPrefs.prioritizeReviewRequests ?? true,
+      prioritizeMentions: rawPrefs.prioritizeMentions ?? true,
+      prioritizeAssignments: rawPrefs.prioritizeAssignments ?? true,
+      batchGeneralGithubActivity: rawPrefs.batchGeneralGithubActivity ?? true,
     };
 
     const eventTs = new Date(item.receivedAt).getTime();
@@ -486,9 +539,10 @@ export class IntegrationsRepository {
   async isIntegrationCollectionEnabled(userId: string): Promise<boolean> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { privacyPreferences: true },
+      select: { privacyPreferences: true, deletedAt: true },
     });
-    const prefs = user?.privacyPreferences as Record<string, unknown> | null | undefined;
+    if (!user || user.deletedAt) return false;
+    const prefs = user.privacyPreferences as Record<string, unknown> | null | undefined;
     if (!prefs) return true;
     if (prefs.integrationCollectionEnabled === false) return false;
     if (prefs.analysisPaused === true) return false;

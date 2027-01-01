@@ -69,10 +69,13 @@ describe('Phase 3 Real Integrations, Webhook Ingestion, Sync & Privacy Suite', (
     });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
-    expect(body.connections).toHaveLength(2);
-    expect(body.connections.map((c: any) => c.provider).sort()).toEqual(['google', 'slack']);
-    expect(body.futureProviders.map((f: any) => f.providerId)).toEqual([
+    expect(body.connections).toHaveLength(3);
+    expect(body.connections.map((c: any) => c.provider).sort()).toEqual([
       'github',
+      'google',
+      'slack',
+    ]);
+    expect(body.futureProviders.map((f: any) => f.providerId)).toEqual([
       'gmail',
       'linear',
       'vscode',

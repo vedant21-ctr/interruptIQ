@@ -78,6 +78,10 @@ export function evaluateShadowPolicy(
   if (interruption.hasUrgencySignal) prioritySignals.push('urgency_keyword');
   if (interruption.mentionType === 'direct') prioritySignals.push('direct_mention');
   if (interruption.channelType === 'dm') prioritySignals.push('direct_message');
+  if (interruption.githubMetadata) {
+    prioritySignals.push(`github_reason:${interruption.githubMetadata.reason}`);
+    prioritySignals.push(`github_repo:${interruption.githubMetadata.repositoryFullName}`);
+  }
 
   const makeDecision = (
     outcome: ShadowDecision['outcome'],
@@ -122,7 +126,18 @@ export function evaluateShadowPolicy(
     );
   }
 
-  // Safety Rule 2: Never-suppress Incident Channel
+  // Safety Rule 2a: Never-suppress GitHub Security Alert
+  if (interruption.githubMetadata?.reason === 'security_alert') {
+    prioritySignals.push('github_security_alert');
+    return makeDecision(
+      'DELIVER',
+      'NEVER_SUPPRESS_SECURITY_ALERT',
+      evaluatedAt,
+      'Delivered immediately because GitHub reported a security_alert notification.'
+    );
+  }
+
+  // Safety Rule 2b: Never-suppress Incident Channel
   if (interruption.isIncidentChannel) {
     prioritySignals.push('incident_channel');
     return makeDecision(
@@ -133,7 +148,7 @@ export function evaluateShadowPolicy(
     );
   }
 
-  // Safety Rule 3: Priority Channel
+  // Safety Rule 3: Priority Channel or Priority Repository
   if (interruption.channelId && config.priorityChannels?.includes(interruption.channelId)) {
     prioritySignals.push('priority_channel');
     return makeDecision(
@@ -141,6 +156,19 @@ export function evaluateShadowPolicy(
       'NEVER_SUPPRESS_PRIORITY_CHANNEL',
       evaluatedAt,
       'Delivered immediately because channel is configured as a priority channel.'
+    );
+  }
+
+  if (
+    interruption.githubMetadata?.repositoryFullName &&
+    config.priorityRepositories?.includes(interruption.githubMetadata.repositoryFullName)
+  ) {
+    prioritySignals.push('priority_repository');
+    return makeDecision(
+      'DELIVER',
+      'NEVER_SUPPRESS_PRIORITY_REPO',
+      evaluatedAt,
+      `Delivered immediately because ${interruption.githubMetadata.repositoryFullName} is a priority repository.`
     );
   }
 
@@ -180,6 +208,96 @@ export function evaluateShadowPolicy(
       evaluatedAt,
       'Delivered at arrival because event arrived outside configured working hours.'
     );
+  }
+
+  // Rule 6b: GitHub Developer Intelligence rules during focus_block / quiet_window
+  if (
+    interruption.githubMetadata &&
+    (focusState === 'focus_block' || focusState === 'quiet_window')
+  ) {
+    const ghReason = interruption.githubMetadata.reason;
+    const defaultDelay = policyCfg.preset === 'RESPONSIVE' ? 15 : 30;
+    const focusBoundary =
+      boundaryInfo.nextFocusBoundaryAt || addMinutesIso(evaluatedAt, defaultDelay);
+    const batchWindow =
+      boundaryInfo.nextBatchWindowAt || addMinutesIso(evaluatedAt, policyCfg.batchWindowMinutes);
+
+    if (ghReason === 'review_requested' && config.prioritizeReviewRequests !== false) {
+      if (policyCfg.allowUrgentDirectBypass) {
+        return makeDecision(
+          'DELIVER',
+          'GITHUB_REVIEW_REQUEST_PRIORITY',
+          evaluatedAt,
+          'Delivered immediately because a direct PR review_requested notification is prioritized.'
+        );
+      }
+      return makeDecision(
+        'DELAY_TO_BOUNDARY',
+        'GITHUB_REVIEW_REQUEST_PRIORITY',
+        focusBoundary,
+        `Deferred review request to next focus boundary (capped at ${policyCfg.maximumDelayMinutes} minutes).`
+      );
+    }
+
+    if (ghReason === 'assign' && config.prioritizeAssignments !== false) {
+      if (policyCfg.allowUrgentDirectBypass) {
+        return makeDecision(
+          'DELIVER',
+          'GITHUB_ASSIGNMENT_PRIORITY',
+          evaluatedAt,
+          'Delivered immediately because an issue/PR assignment notification is prioritized.'
+        );
+      }
+      return makeDecision(
+        'DELAY_TO_BOUNDARY',
+        'GITHUB_ASSIGNMENT_PRIORITY',
+        focusBoundary,
+        `Deferred assignment to next focus boundary (capped at ${policyCfg.maximumDelayMinutes} minutes).`
+      );
+    }
+
+    if (
+      ghReason === 'mention' &&
+      config.prioritizeMentions !== false &&
+      policyCfg.allowUrgentDirectBypass
+    ) {
+      return makeDecision(
+        'DELIVER',
+        'DIRECT_MENTION_URGENT',
+        evaluatedAt,
+        'Delivered immediately due to direct GitHub @mention.'
+      );
+    }
+
+    if (ghReason === 'team_mention') {
+      return makeDecision(
+        'BATCH',
+        'GITHUB_TEAM_MENTION',
+        batchWindow,
+        `Batched GitHub team_mention into next batch window (capped at ${policyCfg.maximumDelayMinutes} minutes).`
+      );
+    }
+
+    if (ghReason === 'ci_activity') {
+      return makeDecision(
+        'BATCH',
+        'GITHUB_CI_ACTIVITY_CONSERVATIVE',
+        batchWindow,
+        `Batched GitHub ci_activity conservatively during focus (status not assumed failed; capped at ${policyCfg.maximumDelayMinutes} minutes).`
+      );
+    }
+
+    if (
+      (ghReason === 'subscribed' || ghReason === 'state_change' || ghReason === 'UNKNOWN') &&
+      config.batchGeneralGithubActivity !== false
+    ) {
+      return makeDecision(
+        'BATCH',
+        'GITHUB_SUBSCRIBED_BATCH',
+        batchWindow,
+        `Batched general GitHub ${ghReason} activity into next batch window (capped at ${policyCfg.maximumDelayMinutes} minutes).`
+      );
+    }
   }
 
   // Safety Rule 7: Direct mention or DM with urgency signal

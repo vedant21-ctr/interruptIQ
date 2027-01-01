@@ -36,7 +36,27 @@ export type ReasonCode =
   | 'FOCUS_BLOCK_BATCH_CHANNEL'
   | 'FOCUS_BLOCK_DELAY_BOUNDARY'
   | 'QUIET_WINDOW_DELAY_BOUNDARY'
-  | 'MAX_DELAY_DEADLINE_CAPPED';
+  | 'MAX_DELAY_DEADLINE_CAPPED'
+  | 'NEVER_SUPPRESS_SECURITY_ALERT'
+  | 'NEVER_SUPPRESS_PRIORITY_REPO'
+  | 'GITHUB_REVIEW_REQUEST_PRIORITY'
+  | 'GITHUB_ASSIGNMENT_PRIORITY'
+  | 'GITHUB_TEAM_MENTION'
+  | 'GITHUB_CI_ACTIVITY_CONSERVATIVE'
+  | 'GITHUB_SUBSCRIBED_BATCH';
+
+export type GitHubNotificationReason =
+  | 'review_requested'
+  | 'assign'
+  | 'mention'
+  | 'team_mention'
+  | 'author'
+  | 'comment'
+  | 'state_change'
+  | 'subscribed'
+  | 'security_alert'
+  | 'ci_activity'
+  | 'UNKNOWN';
 
 export interface BreakPeriod {
   start: string; // HH:mm
@@ -58,6 +78,13 @@ export interface UserAttentionPreferences {
   incidentChannelKeywords: string[];
   recoveryMinutesAssumption: number;
   defaultPolicyPreset: PolicyPresetName;
+  priorityRepositories?: string[];
+  includedRepositories?: string[];
+  excludedRepositories?: string[];
+  prioritizeReviewRequests?: boolean;
+  prioritizeMentions?: boolean;
+  prioritizeAssignments?: boolean;
+  batchGeneralGithubActivity?: boolean;
 }
 
 export interface UserSettings {
@@ -80,6 +107,13 @@ export interface UserSettings {
   incidentChannelKeywords: string[];
   batchWindows: string[]; // e.g. ["11:30", "16:30"]
   policyPreset?: PolicyPresetName;
+  priorityRepositories?: string[];
+  includedRepositories?: string[];
+  excludedRepositories?: string[];
+  prioritizeReviewRequests?: boolean;
+  prioritizeMentions?: boolean;
+  prioritizeAssignments?: boolean;
+  batchGeneralGithubActivity?: boolean;
 }
 
 export interface DerivedCalendarBlock {
@@ -131,10 +165,19 @@ export interface InterruptionRecord {
   senderTier: 'vip' | 'frequent' | 'other';
   isIncidentChannel?: boolean;
   hasUrgencySignal: boolean;
-  slackPermalink: string; // Slack deep link for user review
+  slackPermalink: string; // Slack deep link or safe GitHub link for user review
   stateAtArrival?: FocusState;
   userRepliedWithinSec?: number;
   derivedSignals?: DerivedInterruptionSignals;
+  githubMetadata?: {
+    threadId: string;
+    repositoryFullName: string;
+    subjectType: string;
+    reason: GitHubNotificationReason;
+    unread?: boolean;
+    lastReadAt?: string | null;
+    updatedAt: string;
+  };
 }
 
 export interface ShadowDecision {

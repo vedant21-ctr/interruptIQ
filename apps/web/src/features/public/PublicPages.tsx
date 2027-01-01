@@ -137,7 +137,7 @@ export function PublicIntegrationsPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">Slack</h2>
@@ -167,13 +167,29 @@ export function PublicIntegrationsPage() {
             attendee counts are retained.
           </p>
         </Card>
+
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">GitHub Notifications</h2>
+            <Badge variant="success">Implemented</Badge>
+          </div>
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+            Uses a Classic Personal Access Token (`notifications` scope) with conditional
+            `If-Modified-Since` polling and `X-Poll-Interval` rate-limit compliance.
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Limitation: Read-only thread metadata only; repository source code and private PR/issue
+            bodies are not fetched, and repository-wide GitHub App webhooks are planned for a future
+            milestone.
+          </p>
+        </Card>
       </div>
 
       <Card className="space-y-2">
         <h2 className="text-sm font-semibold">Planned Future Integrations</h2>
         <p className="text-xs text-[var(--text-secondary)]">
-          GitHub, Gmail, Linear, and VS Code have typed adapter extension points registered and will
-          be implemented in upcoming phases.
+          Gmail, Linear, VS Code, and repository-scoped GitHub App webhooks have typed extension
+          points documented and will be implemented in upcoming phases.
         </p>
       </Card>
     </div>

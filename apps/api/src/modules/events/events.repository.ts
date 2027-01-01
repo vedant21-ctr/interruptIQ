@@ -28,6 +28,8 @@ export class EventRepository {
       category,
       priority,
       decision,
+      repository,
+      reason,
       startAt,
       endAt,
       title,
@@ -51,6 +53,12 @@ export class EventRepository {
     }
     if (decision) {
       where.decision = { is: { decision } };
+    }
+    if (repository) {
+      where.sender = { equals: repository, mode: 'insensitive' };
+    }
+    if (reason) {
+      where.metadata = { path: ['github', 'reason'], equals: reason };
     }
     if (startAt || endAt) {
       where.timestamp = {};

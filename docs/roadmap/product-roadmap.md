@@ -29,4 +29,5 @@
 
 - **Public SaaS Website:** Editorial homepage, `/features`, `/how-it-works`, `/integrations`, `/privacy`, `/security`, `/faq`, SEO (`robots.txt`, `sitemap.xml`, `usePageMeta`), and clean separation from `/app/*`.
 - **Full Account Lifecycle:** Transactional email via `MailService` (Mailpit locally, SMTP in prod), SHA-256 single-use email verification & password reset tokens, session revocation, normalized data export, and confirmed account deletion.
-- **Upcoming:** Live Slack/Google OAuth verification with real credentials, **GitHub**, **Gmail**, **VS Code**, and **Linear** adapters, neural embeddings + multilingual NLP, and natural-language automation policies.
+- **Phase 6 (Completed, Live Provider Verification Pending):** Real GitHub Notifications integration (`GitHubAdapter` with Classic PAT validation, conditional `If-Modified-Since` / `304` polling, `X-Poll-Interval` respect, `Retry-After` rate-limit handling, thread deduplication), Developer Attention Intelligence rules, Repository Preferences, Unified Inbox Developer Queue, and Nodemailer v11 security upgrade + PR E2E CI pipeline.
+- **Upcoming:** Live Slack/Google/GitHub verification with real credentials, repository-scoped GitHub App webhooks, **Gmail**, **VS Code**, and **Linear** adapters, neural embeddings + multilingual NLP, and natural-language automation policies.

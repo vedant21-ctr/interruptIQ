@@ -18,6 +18,8 @@ export const EventQuerySchema = z.object({
   category: z.string().optional(),
   priority: z.string().optional(),
   decision: z.string().optional(),
+  repository: z.string().optional(),
+  reason: z.string().optional(),
   startAt: z.string().optional(),
   endAt: z.string().optional(),
 

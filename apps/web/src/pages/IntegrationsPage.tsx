@@ -5,6 +5,9 @@ import {
   CheckCircle,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
+  GitBranch,
+  KeyRound,
   Link2,
   MessageSquare,
   Pause,
@@ -76,6 +79,8 @@ export function IntegrationsPage() {
   const [expandedProvider, setExpandedProvider] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [githubToken, setGithubToken] = useState('');
+  const [showGithubTokenForm, setShowGithubTokenForm] = useState(false);
 
   const loadConnections = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -110,6 +115,10 @@ export function IntegrationsPage() {
   }, [connections, loadConnections]);
 
   const handleConnect = async (provider: SupportedIntegrationProvider) => {
+    if (provider === 'github') {
+      setShowGithubTokenForm(true);
+      return;
+    }
     setBusyProvider(provider);
     setError(null);
     setNotice(null);
@@ -124,6 +133,30 @@ export function IntegrationsPage() {
     } catch (err: any) {
       setError(
         err?.response?.data?.message || err?.message || `Failed to initiate ${provider} OAuth.`
+      );
+    } finally {
+      setBusyProvider(null);
+    }
+  };
+
+  const handleGitHubConnectSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = githubToken.trim();
+    if (!token) return;
+    setBusyProvider('github');
+    setError(null);
+    setNotice(null);
+    try {
+      await apiClient.post('/integrations/github/connect', { accessToken: token });
+      setGithubToken('');
+      setShowGithubTokenForm(false);
+      setNotice('GitHub connected and initial notification sync started.');
+      await loadConnections(true);
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.message ||
+          err?.message ||
+          'Failed to validate GitHub Personal Access Token.'
       );
     } finally {
       setBusyProvider(null);
@@ -194,8 +227,8 @@ export function IntegrationsPage() {
               Provider Integrations
             </h2>
             <p className="text-xs text-zinc-400 mt-1">
-              Connect authorized Slack workspaces and Google Calendars. Raw message bodies and
-              calendar titles are discarded during normalization.
+              Connect authorized Slack workspaces, Google Calendars, and GitHub notifications. Raw
+              Slack message bodies, calendar titles, and private repository code are never retained.
             </p>
           </div>
           <button
@@ -249,13 +282,19 @@ export function IntegrationsPage() {
                       <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center">
                         {conn.provider === 'slack' ? (
                           <MessageSquare className="w-5 h-5 text-violet-400" />
+                        ) : conn.provider === 'github' ? (
+                          <GitBranch className="w-5 h-5 text-sky-400" />
                         ) : (
                           <Calendar className="w-5 h-5 text-emerald-400" />
                         )}
                       </div>
                       <div>
                         <h3 className="text-sm font-bold text-zinc-100">
-                          {conn.provider === 'slack' ? 'Slack' : 'Google Calendar'}
+                          {conn.provider === 'slack'
+                            ? 'Slack'
+                            : conn.provider === 'github'
+                              ? 'GitHub Notifications'
+                              : 'Google Calendar'}
                         </h3>
                         <p className="text-[11px] text-zinc-400">
                           {conn.accountLabel ||
@@ -301,10 +340,82 @@ export function IntegrationsPage() {
                             : 'No scopes granted')}
                       </span>
                     </div>
+                    {conn.provider === 'github' && (
+                      <div className="col-span-2 flex flex-wrap gap-3 text-[11px] text-zinc-400">
+                        {typeof conn.syncState?.pollIntervalSeconds === 'number' && (
+                          <span>Poll interval: {conn.syncState.pollIntervalSeconds}s</span>
+                        )}
+                        {typeof conn.syncState?.rateLimitRemaining === 'number' && (
+                          <span>Rate limit remaining: {conn.syncState.rateLimitRemaining}</span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
+                  {conn.provider === 'github' &&
+                    (!isConnected || needsReauth || showGithubTokenForm) && (
+                      <form
+                        onSubmit={handleGitHubConnectSubmit}
+                        className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <label
+                            htmlFor="github-pat-input"
+                            className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5"
+                          >
+                            <KeyRound className="w-3.5 h-3.5 text-sky-400" />
+                            GitHub Classic Personal Access Token (notifications scope)
+                          </label>
+                          <a
+                            href="https://github.com/settings/tokens"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[11px] text-sky-400 hover:underline inline-flex items-center gap-1"
+                          >
+                            GitHub Token Settings <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                        <p className="text-[11px] text-zinc-400">
+                          Read-only access. GitHub’s REST /notifications endpoint requires a Classic
+                          PAT with the <code className="text-zinc-200">notifications</code> scope
+                          (fine-grained PATs are rejected by GitHub). Tokens are encrypted with
+                          AES-256-GCM and never stored in browser storage.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            id="github-pat-input"
+                            type="password"
+                            autoComplete="off"
+                            value={githubToken}
+                            onChange={(e) => setGithubToken(e.target.value)}
+                            placeholder="ghp_..."
+                            className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 focus:outline-none focus:border-sky-500"
+                          />
+                          <button
+                            type="submit"
+                            disabled={isBusy || !githubToken.trim()}
+                            className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-xs font-semibold text-white"
+                          >
+                            {isConnected ? 'Replace Credential' : 'Connect GitHub'}
+                          </button>
+                          {showGithubTokenForm && isConnected && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowGithubTokenForm(false);
+                                setGithubToken('');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-300"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
+                      </form>
+                    )}
+
                   <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-800/80">
-                    {(!isConnected || needsReauth) && (
+                    {conn.provider !== 'github' && (!isConnected || needsReauth) && (
                       <button
                         onClick={() => handleConnect(conn.provider)}
                         disabled={!conn.configured || isBusy}
@@ -346,6 +457,34 @@ export function IntegrationsPage() {
                         Resume
                       </button>
                     )}
+
+                    {conn.provider === 'github' &&
+                      isConnected &&
+                      !needsReauth &&
+                      !showGithubTokenForm && (
+                        <button
+                          onClick={() => setShowGithubTokenForm(true)}
+                          disabled={isBusy}
+                          className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 flex items-center gap-1"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          Replace Credential
+                        </button>
+                      )}
+
+                    {conn.provider === 'github' &&
+                      isConnected &&
+                      !needsReauth &&
+                      !showGithubTokenForm && (
+                        <button
+                          onClick={() => setShowGithubTokenForm(true)}
+                          disabled={isBusy}
+                          className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 flex items-center gap-1"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          Replace Credential
+                        </button>
+                      )}
 
                     {isConnected && (
                       <button
