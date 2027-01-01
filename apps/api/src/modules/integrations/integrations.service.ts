@@ -484,10 +484,10 @@ export class IntegrationsService {
     }
 
     // Delivery-level deduplication in Redis when available
-    if (deliveryId) {
+    const dedupKey = deliveryId ? `slack:delivery:${teamId}:${deliveryId}` : null;
+    if (dedupKey) {
       const redis = cacheService.getRedisClient();
       if (redis) {
-        const dedupKey = `slack:delivery:${teamId}:${deliveryId}`;
         const setRes = await redis.set(dedupKey, '1', 'EX', 86400, 'NX').catch(() => 'OK');
         if (setRes !== 'OK') {
           return { accepted: true, matchedUsers: 0, persisted: 0, duplicate: true };
@@ -513,69 +513,90 @@ export class IntegrationsService {
     }
 
     const authedUsers: string[] = Array.isArray(payload.authed_users) ? payload.authed_users : [];
+    const isPrivateOrDm =
+      ['im', 'mpim', 'private'].includes(msg.channel_type) ||
+      /^[DG]/.test(String(msg.channel || ''));
     let persisted = 0;
 
-    for (const conn of connections) {
-      // Never map the author's own sent message as an incoming interruption to themselves
-      if (conn.providerAccountId && msg.user === conn.providerAccountId) {
-        continue;
-      }
-
-      // If Slack included explicit authed_users visibility list, respect it
-      if (
-        authedUsers.length > 0 &&
-        conn.providerAccountId &&
-        !authedUsers.includes(conn.providerAccountId)
-      ) {
-        continue;
-      }
-
-      const collectionEnabled = await this.repository.isIntegrationCollectionEnabled(conn.userId);
-      if (!collectionEnabled) {
-        continue;
-      }
-
-      // Ephemeral normalization: raw message body is discarded immediately here
-      const normalized = normalizeSlackMessage(
-        {
-          ts: msg.ts,
-          user: msg.user,
-          text: msg.text,
-          channel: msg.channel,
-          channel_type: msg.channel_type,
-          thread_ts: msg.thread_ts,
-          team: teamId,
-        },
-        conn.userId,
-        conn.providerAccountId || undefined
-      );
-
-      if (options?.enqueueToWorker) {
-        const redis = cacheService.getRedisClient();
-        const workerAlive = redis ? await redis.get(WORKER_HEARTBEAT_KEY).catch(() => null) : null;
-        if (workerAlive) {
-          await enqueueIntegrationJob(
-            {
-              type: 'slack.event_process',
-              userId: conn.userId,
-              provider: 'slack',
-              deliveryId: deliveryId || normalized.id,
-              interruption: normalized,
-            },
-            `slack_evt_${conn.userId}_${normalized.id}`
-          );
-          persisted++;
+    try {
+      for (const conn of connections) {
+        // Never map the author's own sent message as an incoming interruption to themselves
+        if (conn.providerAccountId && msg.user === conn.providerAccountId) {
           continue;
         }
-      }
 
-      const result = await this.repository.persistNormalizedInterruptionWithDecision(normalized, {
-        ingestionMode: 'webhook',
-        deliveryId: deliveryId || undefined,
-      });
-      if (result.created) {
-        persisted++;
+        // Private/DM channels MUST NEVER fan out to unrelated workspace users without explicit authed_users visibility
+        if (isPrivateOrDm) {
+          if (
+            authedUsers.length === 0 ||
+            !conn.providerAccountId ||
+            !authedUsers.includes(conn.providerAccountId)
+          ) {
+            continue;
+          }
+        } else if (
+          authedUsers.length > 0 &&
+          conn.providerAccountId &&
+          !authedUsers.includes(conn.providerAccountId)
+        ) {
+          continue;
+        }
+
+        const collectionEnabled = await this.repository.isIntegrationCollectionEnabled(conn.userId);
+        if (!collectionEnabled) {
+          continue;
+        }
+
+        // Ephemeral normalization: raw message body is discarded immediately here
+        const normalized = normalizeSlackMessage(
+          {
+            ts: msg.ts,
+            user: msg.user,
+            text: msg.text,
+            channel: msg.channel,
+            channel_type: msg.channel_type,
+            thread_ts: msg.thread_ts,
+            team: teamId,
+          },
+          conn.userId,
+          conn.providerAccountId || undefined
+        );
+
+        if (options?.enqueueToWorker) {
+          const redis = cacheService.getRedisClient();
+          const workerAlive = redis
+            ? await redis.get(WORKER_HEARTBEAT_KEY).catch(() => null)
+            : null;
+          if (workerAlive) {
+            await enqueueIntegrationJob(
+              {
+                type: 'slack.event_process',
+                userId: conn.userId,
+                provider: 'slack',
+                deliveryId: deliveryId || normalized.id,
+                interruption: normalized,
+              },
+              `slack_evt_${conn.userId}_${normalized.id}`
+            );
+            persisted++;
+            continue;
+          }
+        }
+
+        const result = await this.repository.persistNormalizedInterruptionWithDecision(normalized, {
+          ingestionMode: 'webhook',
+          deliveryId: deliveryId || undefined,
+        });
+        if (result.created) {
+          persisted++;
+        }
       }
+    } catch (err) {
+      // Release Redis delivery deduplication key so Slack/BullMQ retry can recover partial fan-out failures
+      if (dedupKey) {
+        await cacheService.getRedisClient()?.del(dedupKey).catch(() => {});
+      }
+      throw err;
     }
 
     return {

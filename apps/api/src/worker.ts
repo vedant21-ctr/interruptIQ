@@ -5,6 +5,7 @@ import { env } from './config/env';
 import { logger } from './config/logger';
 import {
   getBullMQConnectionOptions,
+  getIntegrationQueue,
   INTEGRATION_QUEUE_NAME,
   IntegrationJobPayload,
   WORKER_HEARTBEAT_KEY,
@@ -87,12 +88,43 @@ export function createIntegrationWorker(prisma: PrismaClient, concurrency = 4) {
   return worker;
 }
 
+export async function schedulePeriodicSyncs(prisma: PrismaClient): Promise<number> {
+  const active = await prisma.integrationConnection.findMany({
+    where: {
+      provider: { in: ['google', 'slack'] },
+      status: { in: ['CONNECTED', 'PARTIALLY_SYNCED', 'connected'] },
+    },
+    select: { userId: true, provider: true },
+  });
+
+  const queue = getIntegrationQueue();
+  for (const conn of active) {
+    const provider = conn.provider as 'google' | 'slack';
+    const jobData: IntegrationJobPayload =
+      provider === 'google'
+        ? { type: 'google.incremental_sync', userId: conn.userId, provider: 'google' }
+        : { type: 'slack.incremental_sync', userId: conn.userId, provider: 'slack' };
+    await queue.upsertJobScheduler(
+      `periodic_${provider}_${conn.userId}`,
+      { every: 15 * 60 * 1000 },
+      {
+        name: jobData.type,
+        data: jobData,
+      }
+    );
+  }
+  return active.length;
+}
+
 async function startWorkerProcess() {
   const prisma = new PrismaClient();
   await prisma.$connect();
 
   const heartbeatRedis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 2 });
   const worker = createIntegrationWorker(prisma, Number(process.env.WORKER_CONCURRENCY || 4));
+  await schedulePeriodicSyncs(prisma).catch((err) => {
+    logger.warn({ err: err?.message }, 'Failed to register periodic integration sync schedulers');
+  });
 
   const updateHeartbeat = async () => {
     await heartbeatRedis

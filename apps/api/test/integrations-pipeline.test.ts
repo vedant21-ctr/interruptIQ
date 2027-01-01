@@ -362,4 +362,29 @@ describe('Phase 3 Real Integrations, Webhook Ingestion, Sync & Privacy Suite', (
     expect(reportBody.report.dataAvailability).toBeDefined();
     expect(reportBody.report.dataAvailability.status).toBe('PARTIAL_DATA');
   });
+
+  it('prevents private Slack DM events from fanning out to unrelated workspace users without authed_users', async () => {
+    const repo = new IntegrationsRepository(prisma);
+    const service = new IntegrationsService(repo);
+    // Re-enable Bob's slack connection for this test
+    await repo.updateConnectionStatus(userBId, 'slack', 'CONNECTED');
+
+    const beforeCount = await prisma.event.count({ where: { userId: userBId, source: 'Slack' } });
+    const dmRes = await service.ingestSlackWebhookEvent({
+      type: 'event_callback',
+      team_id: `T_${suffix}`,
+      event_id: `Ev_${suffix}_dm_no_authed`,
+      event: {
+        type: 'message',
+        user: 'U_ALICE',
+        text: 'Private DM that Bob is NOT authorized for',
+        channel: 'D_PRIVATE_1',
+        channel_type: 'im',
+        ts: `${Math.floor(Date.now() / 1000)}.555001`,
+      },
+    });
+    expect(dmRes.persisted).toBe(0);
+    const afterCount = await prisma.event.count({ where: { userId: userBId, source: 'Slack' } });
+    expect(afterCount).toBe(beforeCount);
+  });
 });
