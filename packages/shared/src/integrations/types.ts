@@ -1,5 +1,5 @@
-export type SupportedIntegrationProvider = 'slack' | 'google' | 'github' | 'gmail';
-export type FutureIntegrationProvider = 'linear' | 'vscode';
+export type SupportedIntegrationProvider = 'slack' | 'google' | 'github' | 'gmail' | 'linear';
+export type FutureIntegrationProvider = 'vscode';
 export type IntegrationProviderId = SupportedIntegrationProvider | FutureIntegrationProvider;
 
 export type IntegrationConnectionStatus =

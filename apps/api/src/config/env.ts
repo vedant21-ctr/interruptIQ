@@ -70,6 +70,8 @@ const baseEnvSchema = z.object({
   SLACK_SIGNING_SECRET: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
+  LINEAR_CLIENT_ID: z.string().optional(),
+  LINEAR_CLIENT_SECRET: z.string().optional(),
   ALLOW_MOCK_INTEGRATIONS: boolFromEnv(false),
 
   // Rate Limiting Configuration

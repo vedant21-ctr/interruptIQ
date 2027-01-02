@@ -189,6 +189,24 @@ export interface InterruptionRecord {
     isPrimary: boolean;
     internalDate: string;
   };
+  linearMetadata?: {
+    workspaceId?: string;
+    workspaceName?: string;
+    issueId: string;
+    issueIdentifier: string;
+    title: string;
+    notificationType?: string;
+    priority: number;
+    priorityLabel: string;
+    stateName?: string;
+    stateType?: string;
+    dueDate?: string | null;
+    isAssignedToUser: boolean;
+    isMention: boolean;
+    projectName?: string;
+    teamKey?: string;
+    updatedAt: string;
+  };
 }
 
 export interface ShadowDecision {

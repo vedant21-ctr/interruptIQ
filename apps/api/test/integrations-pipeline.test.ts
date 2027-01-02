@@ -69,14 +69,15 @@ describe('Phase 3 Real Integrations, Webhook Ingestion, Sync & Privacy Suite', (
     });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
-    expect(body.connections).toHaveLength(4);
+    expect(body.connections).toHaveLength(5);
     expect(body.connections.map((c: any) => c.provider).sort()).toEqual([
       'github',
       'gmail',
       'google',
+      'linear',
       'slack',
     ]);
-    expect(body.futureProviders.map((f: any) => f.providerId)).toEqual(['linear', 'vscode']);
+    expect(body.futureProviders.map((f: any) => f.providerId)).toEqual(['vscode']);
   });
 
   it('ingests Slack Events API webhook durably, links Decision, discards raw text, and deduplicates', async () => {

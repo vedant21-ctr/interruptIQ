@@ -149,7 +149,13 @@ export class IntegrationsRepository {
     });
     const byProvider = new Map(connections.map((c) => [c.provider, c]));
 
-    const providers: SupportedIntegrationProvider[] = ['slack', 'google', 'github', 'gmail'];
+    const providers: SupportedIntegrationProvider[] = [
+      'slack',
+      'google',
+      'github',
+      'gmail',
+      'linear',
+    ];
     return providers.map((provider) => {
       const cfg = configMap[provider];
       const c = byProvider.get(provider);
@@ -333,6 +339,7 @@ export class IntegrationsRepository {
     // Respect repository include/exclude preferences for GitHub notifications
     const isGitHub = item.source === 'github' && Boolean(item.githubMetadata);
     const isGmail = item.source === 'email' && Boolean(item.gmailMetadata);
+    const isLinear = item.source === 'linear' && Boolean(item.linearMetadata);
     if (isGitHub && item.githubMetadata) {
       const repo = item.githubMetadata.repositoryFullName;
       const excluded: string[] = Array.isArray(rawPrefs.excludedRepositories)
@@ -350,13 +357,17 @@ export class IntegrationsRepository {
       ? `GitHub ${item.githubMetadata!.subjectType} (${item.githubMetadata!.reason})`
       : isGmail
         ? `Gmail: ${item.gmailMetadata!.subject}`
-        : `Slack ${item.channelType} (${item.mentionType})`;
+        : isLinear
+          ? `Linear ${item.linearMetadata!.issueIdentifier}: ${item.linearMetadata!.title}`
+          : `Slack ${item.channelType} (${item.mentionType})`;
     const body = isGitHub
       ? `Repo: ${item.githubMetadata!.repositoryFullName}, Reason: ${item.githubMetadata!.reason}`
       : isGmail
         ? `From: ${item.senderId}, Subject: ${item.gmailMetadata!.subject}, Labels: ${item.gmailMetadata!.labelIds.join(', ') || 'INBOX'}`
-        : `Mention: ${item.mentionType}, Urgency: ${item.hasUrgencySignal}`;
-    const source = isGitHub ? 'GitHub' : isGmail ? 'Gmail' : 'Slack';
+        : isLinear
+          ? `State: ${item.linearMetadata!.stateName || 'Open'}, Priority: ${item.linearMetadata!.priorityLabel}${item.linearMetadata!.dueDate ? `, Due: ${item.linearMetadata!.dueDate}` : ''}`
+          : `Mention: ${item.mentionType}, Urgency: ${item.hasUrgencySignal}`;
+    const source = isGitHub ? 'GitHub' : isGmail ? 'Gmail' : isLinear ? 'Linear' : 'Slack';
     const category =
       item.hasUrgencySignal || item.isIncidentChannel
         ? 'urgent'
@@ -366,12 +377,15 @@ export class IntegrationsRepository {
             ? item.gmailMetadata!.isPrimary
               ? 'communication'
               : 'updates'
-            : 'social';
+            : isLinear
+              ? 'project'
+              : 'social';
     const priority =
       item.githubMetadata?.reason === 'security_alert' ||
       item.hasUrgencySignal ||
       item.isIncidentChannel ||
-      (isGmail && item.gmailMetadata!.isImportant && item.senderTier === 'vip')
+      (isGmail && item.gmailMetadata!.isImportant && item.senderTier === 'vip') ||
+      (isLinear && (item.linearMetadata!.priority === 1 || item.linearMetadata!.priority === 2))
         ? 'high'
         : 'medium';
 
@@ -397,6 +411,7 @@ export class IntegrationsRepository {
         ingestionMode: options.ingestionMode,
         ...(item.githubMetadata ? { github: item.githubMetadata } : {}),
         ...(item.gmailMetadata ? { gmail: item.gmailMetadata } : {}),
+        ...(item.linearMetadata ? { linear: item.linearMetadata } : {}),
       },
       timestamp: new Date(item.receivedAt),
     });

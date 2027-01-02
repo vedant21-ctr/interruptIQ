@@ -115,12 +115,6 @@ export interface FutureIntegrationAdapterRegistryEntry {
 
 export const FUTURE_INTEGRATION_EXTENSION_POINTS: FutureIntegrationAdapterRegistryEntry[] = [
   {
-    providerId: 'linear',
-    displayName: 'Linear',
-    implemented: false,
-    plannedCapabilities: ['oauth', 'webhooks', 'historical_sync'],
-  },
-  {
     providerId: 'vscode',
     displayName: 'VS Code',
     implemented: false,

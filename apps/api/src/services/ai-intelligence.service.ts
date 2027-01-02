@@ -100,6 +100,9 @@ export class AiIntelligenceService {
     if (meta.gmail?.threadId) {
       return `gmail:thread:${meta.gmail.threadId}`;
     }
+    if (meta.linear?.issueId) {
+      return `linear:issue:${meta.linear.issueId}`;
+    }
     if (meta.channelId) {
       return `${event.source.toLowerCase()}:${meta.channelId}`;
     }

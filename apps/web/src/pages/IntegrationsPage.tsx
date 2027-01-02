@@ -8,6 +8,7 @@ import {
   ExternalLink,
   GitBranch,
   KeyRound,
+  Layers,
   Link2,
   Mail,
   MessageSquare,
@@ -228,9 +229,9 @@ export function IntegrationsPage() {
               Provider Integrations
             </h2>
             <p className="text-xs text-zinc-400 mt-1">
-              Connect authorized Slack workspaces, Google Calendars, GitHub notifications, and Gmail
-              metadata. Raw Slack message bodies, email bodies, calendar titles, and private
-              repository code are never retained.
+              Connect authorized Slack workspaces, Google Calendars, GitHub notifications, Gmail
+              metadata, and Linear workspaces. Raw Slack message bodies, email bodies, calendar
+              titles, and private repository code are never retained.
             </p>
           </div>
           <button
@@ -288,6 +289,8 @@ export function IntegrationsPage() {
                           <GitBranch className="w-5 h-5 text-sky-400" />
                         ) : conn.provider === 'gmail' ? (
                           <Mail className="w-5 h-5 text-rose-400" />
+                        ) : conn.provider === 'linear' ? (
+                          <Layers className="w-5 h-5 text-indigo-400" />
                         ) : (
                           <Calendar className="w-5 h-5 text-emerald-400" />
                         )}
@@ -300,7 +303,9 @@ export function IntegrationsPage() {
                               ? 'GitHub Notifications'
                               : conn.provider === 'gmail'
                                 ? 'Gmail'
-                                : 'Google Calendar'}
+                                : conn.provider === 'linear'
+                                  ? 'Linear'
+                                  : 'Google Calendar'}
                         </h3>
                         <p className="text-[11px] text-zinc-400">
                           {conn.accountLabel ||
@@ -346,6 +351,13 @@ export function IntegrationsPage() {
                             : 'No scopes granted')}
                       </span>
                     </div>
+                    {conn.provider === 'linear' && (
+                      <div className="col-span-2 text-[11px] text-zinc-400">
+                        Uses read-only OAuth scope (<code className="text-zinc-300">read</code>) for
+                        inbox notifications and assigned issue updates. Issues and assignments are
+                        never modified.
+                      </div>
+                    )}
                     {conn.provider === 'gmail' && (
                       <div className="col-span-2 text-[11px] text-zinc-400">
                         Uses read-only <code className="text-zinc-300">gmail.metadata</code> scope

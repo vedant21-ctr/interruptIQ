@@ -45,11 +45,13 @@ export function createIntegrationWorker(prisma: PrismaClient, concurrency = 4) {
           case 'google.initial_sync':
           case 'github.initial_sync':
           case 'gmail.initial_sync':
+          case 'linear.initial_sync':
             return await service.runHistoricalSync(payload.userId, payload.provider, 'historical');
 
           case 'slack.incremental_sync':
           case 'google.incremental_sync':
           case 'gmail.incremental_sync':
+          case 'linear.incremental_sync':
             return await service.runHistoricalSync(payload.userId, payload.provider, 'incremental');
 
           case 'github.incremental_sync': {
@@ -103,7 +105,7 @@ export function createIntegrationWorker(prisma: PrismaClient, concurrency = 4) {
 export async function schedulePeriodicSyncs(prisma: PrismaClient): Promise<number> {
   const active = await prisma.integrationConnection.findMany({
     where: {
-      provider: { in: ['google', 'slack', 'github', 'gmail'] },
+      provider: { in: ['google', 'slack', 'github', 'gmail', 'linear'] },
       status: { in: ['CONNECTED', 'PARTIALLY_SYNCED', 'connected'] },
     },
     select: { userId: true, provider: true, syncState: true },
@@ -111,7 +113,7 @@ export async function schedulePeriodicSyncs(prisma: PrismaClient): Promise<numbe
 
   const queue = getIntegrationQueue();
   for (const conn of active) {
-    const provider = conn.provider as 'google' | 'slack' | 'github' | 'gmail';
+    const provider = conn.provider as 'google' | 'slack' | 'github' | 'gmail' | 'linear';
     const jobData: IntegrationJobPayload =
       provider === 'google'
         ? { type: 'google.incremental_sync', userId: conn.userId, provider: 'google' }
@@ -119,7 +121,9 @@ export async function schedulePeriodicSyncs(prisma: PrismaClient): Promise<numbe
           ? { type: 'github.incremental_sync', userId: conn.userId, provider: 'github' }
           : provider === 'gmail'
             ? { type: 'gmail.incremental_sync', userId: conn.userId, provider: 'gmail' }
-            : { type: 'slack.incremental_sync', userId: conn.userId, provider: 'slack' };
+            : provider === 'linear'
+              ? { type: 'linear.incremental_sync', userId: conn.userId, provider: 'linear' }
+              : { type: 'slack.incremental_sync', userId: conn.userId, provider: 'slack' };
 
     const pollSec =
       provider === 'github' && typeof (conn.syncState as any)?.pollIntervalSeconds === 'number'

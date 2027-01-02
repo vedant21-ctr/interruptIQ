@@ -14,7 +14,7 @@ import {
 } from './oauth-state.service';
 
 const ConnectParamSchema = z.object({
-  provider: z.enum(['slack', 'google', 'github', 'gmail']),
+  provider: z.enum(['slack', 'google', 'github', 'gmail', 'linear']),
 });
 
 const GitHubConnectBodySchema = z.object({

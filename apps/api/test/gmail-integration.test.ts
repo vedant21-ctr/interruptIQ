@@ -562,7 +562,11 @@ describe('Phase 10A: Gmail Integration, Metadata Sync, History Recovery & Privac
     timeoutErr.name = 'TimeoutError';
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(timeoutErr);
     await expect(
-      adapter.fetchIncrementalData(userAId, { accessToken: 'tok', scopes: [GMAIL_METADATA_SCOPE] }, '1000')
+      adapter.fetchIncrementalData(
+        userAId,
+        { accessToken: 'tok', scopes: [GMAIL_METADATA_SCOPE] },
+        '1000'
+      )
     ).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
 
     // 3. Incremental pagination caps at MAX_INCREMENTAL_PAGES (10) and marks partial without advancing cursor

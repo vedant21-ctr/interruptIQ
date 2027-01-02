@@ -293,7 +293,7 @@ export async function usersRoutes(fastify: FastifyInstance) {
     const redis = cacheService.getRedisClient();
     if (redis) {
       const queue = getIntegrationQueue();
-      for (const provider of ['slack', 'google', 'github', 'gmail']) {
+      for (const provider of ['slack', 'google', 'github', 'gmail', 'linear']) {
         await queue.removeJobScheduler(`periodic_${provider}_${userId}`).catch(() => {});
       }
       // Purge private user-scoped embedding cache entries

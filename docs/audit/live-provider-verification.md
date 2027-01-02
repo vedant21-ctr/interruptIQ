@@ -16,6 +16,7 @@ Checked `.env` presence without logging or exposing secret values:
 | **Slack**                | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`                 | Not configured |
 | **Google Calendar**      | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                                       | Not configured |
 | **Gmail (Metadata)**     | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (with `gmail.metadata` scope enabled) | Not configured |
+| **Linear**               | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`                                       | Not configured |
 | **GitHub Notifications** | User-supplied Classic PAT (`notifications` scope) entered in `/app/integrations` | Not supplied   |
 
 ### How to Configure Locally for Live Verification
@@ -29,9 +30,9 @@ Checked `.env` presence without logging or exposing secret values:
 ## 2. Distinction: Fixture-Verified vs. Live-Verified
 
 - **Verified via Isolated Provider Fixtures & Real Postgres/Redis/Mailpit/Docker:**
-  - OAuth state/PKCE lifecycle, encrypted token storage (`v1:...`), Slack webhook HMAC-SHA256 verification & `authorizations`/`authed_users` visibility isolation, Google `syncToken` + `410 Gone` recovery, Gmail `gmail.metadata` OAuth scope enforcement + `historyId` / `404` recovery, GitHub Classic PAT validation, `If-Modified-Since` / `304`, `X-Poll-Interval`, `Retry-After` rate limiting, thread deduplication, Attention Engine v0.2 rules, Focus Reports, Unified Inbox & Developer Queue, data export, and account deletion.
+  - OAuth state/PKCE lifecycle, encrypted token storage (`v1:...`), Slack webhook HMAC-SHA256 verification & `authorizations`/`authed_users` visibility isolation, Google `syncToken` + `410 Gone` recovery, Gmail `gmail.metadata` OAuth scope enforcement + `historyId` / `404` recovery, Linear `read` OAuth + GraphQL notifications/assigned-issues sync + `429` recovery, GitHub Classic PAT validation, `If-Modified-Since` / `304`, `X-Poll-Interval`, `Retry-After` rate limiting, thread deduplication, Attention Engine v0.2 rules, Focus Reports, Unified Inbox & Developer Queue, data export, and account deletion.
 - **Pending Live External Provider Verification:**
-  - End-to-end OAuth handshake and live API responses against real Slack workspaces, Google Calendar accounts, Gmail accounts, and GitHub user accounts.
+  - End-to-end OAuth handshake and live API responses against real Slack workspaces, Google Calendar accounts, Gmail accounts, Linear workspaces, and GitHub user accounts.
 
 ---
 
