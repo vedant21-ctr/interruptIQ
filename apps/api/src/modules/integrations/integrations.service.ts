@@ -230,10 +230,18 @@ export class IntegrationsService {
     if (existing) {
       if (provider === 'slack' && existing.accessToken) {
         await this.slackAdapter.revokeConnection(existing.accessToken);
-      } else if (provider === 'google' && existing.accessToken) {
-        await this.googleAdapter.revokeConnection(existing.accessToken);
-      } else if (provider === 'gmail' && existing.accessToken) {
-        await this.gmailAdapter.revokeConnection(existing.accessToken);
+      } else if ((provider === 'google' || provider === 'gmail') && existing.accessToken) {
+        // Google's /revoke endpoint revokes the entire OAuth grant across all scopes for this client_id.
+        // Only revoke provider-wide if no sibling Google integration remains connected for this user.
+        const siblingProvider = provider === 'gmail' ? 'google' : 'gmail';
+        const sibling = await this.repository.findConnection(userId, siblingProvider);
+        if (!sibling || String(sibling.status).toUpperCase() === 'DISCONNECTED') {
+          if (provider === 'google') {
+            await this.googleAdapter.revokeConnection(existing.accessToken);
+          } else {
+            await this.gmailAdapter.revokeConnection(existing.accessToken);
+          }
+        }
       } else if (provider === 'github' && existing.accessToken) {
         await this.githubAdapter.revokeConnection();
       }

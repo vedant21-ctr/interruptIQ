@@ -12,9 +12,34 @@ export const GMAIL_METADATA_SCOPE = 'https://www.googleapis.com/auth/gmail.metad
 export const GOOGLE_USERINFO_EMAIL_SCOPE = 'https://www.googleapis.com/auth/userinfo.email';
 const MAX_INITIAL_MESSAGES = 100;
 const LIST_PAGE_SIZE = 50;
+const MAX_INCREMENTAL_PAGES = 10;
+const MAX_INCREMENTAL_MESSAGES = 200;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
 export class GmailAdapter implements IntegrationAdapter {
   readonly providerId = 'gmail' as const;
+  private readonly requestTimeoutMs: number;
+
+  constructor(options?: { requestTimeoutMs?: number }) {
+    this.requestTimeoutMs = options?.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  }
+
+  private async fetchWithTimeout(url: string, init: RequestInit = {}): Promise<Response> {
+    try {
+      return await fetch(url, {
+        ...init,
+        signal: init.signal ?? AbortSignal.timeout(this.requestTimeoutMs),
+      });
+    } catch (err: any) {
+      if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+        throw new ProviderIntegrationError(
+          'PROVIDER_ERROR',
+          `Gmail API request timed out after ${this.requestTimeoutMs}ms`
+        );
+      }
+      throw err;
+    }
+  }
 
   isConfigured(): boolean {
     return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
@@ -92,7 +117,7 @@ export class GmailAdapter implements IntegrationAdapter {
       params.set('code_verifier', codeVerifier);
     }
 
-    const response = await fetch('https://oauth2.googleapis.com/token', {
+    const response = await this.fetchWithTimeout('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params,
@@ -123,9 +148,12 @@ export class GmailAdapter implements IntegrationAdapter {
     let providerAccountId: string | undefined;
     let accountLabel: string | undefined;
     try {
-      const profileRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
-        headers: { Authorization: `Bearer ${data.access_token}` },
-      });
+      const profileRes = await this.fetchWithTimeout(
+        'https://gmail.googleapis.com/gmail/v1/users/me/profile',
+        {
+          headers: { Authorization: `Bearer ${data.access_token}` },
+        }
+      );
       if (profileRes.ok) {
         const profile = (await profileRes.json()) as any;
         if (profile.emailAddress) {
@@ -139,9 +167,12 @@ export class GmailAdapter implements IntegrationAdapter {
 
     if (!providerAccountId) {
       try {
-        const userRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
-          headers: { Authorization: `Bearer ${data.access_token}` },
-        });
+        const userRes = await this.fetchWithTimeout(
+          'https://www.googleapis.com/oauth2/v2/userinfo',
+          {
+            headers: { Authorization: `Bearer ${data.access_token}` },
+          }
+        );
         if (userRes.ok) {
           const userInfo = (await userRes.json()) as any;
           if (userInfo.email) {
@@ -182,7 +213,7 @@ export class GmailAdapter implements IntegrationAdapter {
       grant_type: 'refresh_token',
     });
 
-    const response = await fetch('https://oauth2.googleapis.com/token', {
+    const response = await this.fetchWithTimeout('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params,
@@ -212,7 +243,7 @@ export class GmailAdapter implements IntegrationAdapter {
   async revokeConnection(accessToken: string): Promise<boolean> {
     if (!env.GOOGLE_CLIENT_SECRET) return true;
     try {
-      const res = await fetch(
+      const res = await this.fetchWithTimeout(
         `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(accessToken)}`,
         { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
       );
@@ -222,8 +253,12 @@ export class GmailAdapter implements IntegrationAdapter {
     }
   }
 
-  private async gmailGet<T>(url: string, accessToken: string): Promise<T> {
-    const res = await fetch(url, {
+  private async gmailGet<T>(
+    url: string,
+    accessToken: string,
+    options?: { notFoundAsInvalidCursor?: boolean; allowNotFound?: boolean }
+  ): Promise<T | null> {
+    const res = await this.fetchWithTimeout(url, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
 
@@ -234,10 +269,16 @@ export class GmailAdapter implements IntegrationAdapter {
       );
     }
     if (res.status === 404) {
-      throw new ProviderIntegrationError(
-        'INVALID_SYNC_TOKEN',
-        'Gmail historyId cursor expired or not found; full resync required.'
-      );
+      if (options?.allowNotFound) {
+        return null;
+      }
+      if (options?.notFoundAsInvalidCursor) {
+        throw new ProviderIntegrationError(
+          'INVALID_SYNC_TOKEN',
+          'Gmail historyId cursor expired or not found; full resync required.'
+        );
+      }
+      throw new ProviderIntegrationError('PROVIDER_ERROR', 'Gmail resource not found (404).');
     }
     if (res.status === 429) {
       const retryAfter = Number(res.headers.get('retry-after')) || 60;
@@ -280,11 +321,11 @@ export class GmailAdapter implements IntegrationAdapter {
   private async fetchMessageMetadata(
     messageId: string,
     accessToken: string
-  ): Promise<RawGmailMessage> {
+  ): Promise<RawGmailMessage | null> {
     const url =
       `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}` +
       `?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`;
-    return this.gmailGet<RawGmailMessage>(url, accessToken);
+    return this.gmailGet<RawGmailMessage>(url, accessToken, { allowNotFound: true });
   }
 
   async fetchHistoricalData(
@@ -294,18 +335,23 @@ export class GmailAdapter implements IntegrationAdapter {
     cursor?: string
   ): Promise<NormalizedSyncResult> {
     const startMs = new Date(timeRange.start).getTime();
-    const profile = await this.gmailGet<{ emailAddress?: string; historyId?: string }>(
-      'https://gmail.googleapis.com/gmail/v1/users/me/profile',
-      tokens.accessToken
-    );
+    const profile =
+      (await this.gmailGet<{ emailAddress?: string; historyId?: string }>(
+        'https://gmail.googleapis.com/gmail/v1/users/me/profile',
+        tokens.accessToken
+      )) ?? {};
 
     const accountId = tokens.providerAccountId || profile.emailAddress || 'me';
     const interruptions: NormalizedSyncResult['interruptions'] = [];
 
+    // Snapshot baseline historyId BEFORE listing so messages arriving mid-sync are caught incrementally,
+    // and never advance historyId past unprocessed pages when partial === true.
+    const baselineHistoryId = profile.historyId;
+
     let pageToken: string | undefined = cursor;
     let fetchedCount = 0;
     let reachedOlderThanWindow = false;
-    let highestHistoryId = profile.historyId;
+    let hasMorePages = false;
 
     do {
       // Note: gmail.metadata scope strictly forbids the `q` parameter on messages.list.
@@ -316,33 +362,37 @@ export class GmailAdapter implements IntegrationAdapter {
         listUrl += `&pageToken=${encodeURIComponent(pageToken)}`;
       }
 
-      const listData = await this.gmailGet<{
-        messages?: Array<{ id: string; threadId?: string }>;
-        nextPageToken?: string;
-      }>(listUrl, tokens.accessToken);
+      const listData =
+        (await this.gmailGet<{
+          messages?: Array<{ id: string; threadId?: string }>;
+          nextPageToken?: string;
+        }>(listUrl, tokens.accessToken)) ?? {};
 
       const batch = listData.messages || [];
       if (batch.length === 0) {
         pageToken = undefined;
+        hasMorePages = false;
         break;
       }
 
-      for (const item of batch) {
-        if (fetchedCount >= MAX_INITIAL_MESSAGES) break;
-        const raw = await this.fetchMessageMetadata(item.id, tokens.accessToken);
-        fetchedCount += 1;
-
-        if (
-          raw.historyId &&
-          (!highestHistoryId || BigInt(raw.historyId) > BigInt(highestHistoryId))
-        ) {
-          highestHistoryId = raw.historyId;
+      let stoppedMidBatch = false;
+      for (let i = 0; i < batch.length; i += 1) {
+        if (fetchedCount >= MAX_INITIAL_MESSAGES) {
+          stoppedMidBatch = true;
+          break;
         }
+        const item = batch[i];
+        const raw = await this.fetchMessageMetadata(item.id, tokens.accessToken);
+        if (!raw) {
+          // Message deleted between messages.list and messages.get; skip gracefully
+          continue;
+        }
+        fetchedCount += 1;
 
         const internalMs = raw.internalDate ? Number(raw.internalDate) : NaN;
         if (!Number.isNaN(internalMs) && internalMs < startMs) {
           reachedOlderThanWindow = true;
-          continue;
+          break;
         }
 
         const normalized = normalizeGmailMessage(raw, userId, accountId);
@@ -351,18 +401,22 @@ export class GmailAdapter implements IntegrationAdapter {
         }
       }
 
+      hasMorePages =
+        !reachedOlderThanWindow && (stoppedMidBatch || Boolean(listData.nextPageToken));
       pageToken =
         fetchedCount < MAX_INITIAL_MESSAGES && !reachedOlderThanWindow
           ? listData.nextPageToken
           : undefined;
     } while (pageToken);
 
+    const partial = !reachedOlderThanWindow && fetchedCount >= MAX_INITIAL_MESSAGES && hasMorePages;
+
     return {
       provider: 'gmail',
       interruptions,
       calendarBlocks: [],
-      nextSyncToken: highestHistoryId,
-      partial: fetchedCount >= MAX_INITIAL_MESSAGES && !reachedOlderThanWindow,
+      nextSyncToken: partial ? undefined : baselineHistoryId,
+      partial,
       coverageNotes:
         'Synced Gmail message metadata only (From, Subject, Date, labels, threadId) using gmail.metadata scope; message bodies and attachments are not accessed.',
     };
@@ -379,8 +433,11 @@ export class GmailAdapter implements IntegrationAdapter {
 
     let pageToken: string | undefined;
     let latestHistoryId = syncToken;
+    let pageCount = 0;
+    let truncated = false;
 
     do {
+      pageCount += 1;
       let historyUrl =
         `https://gmail.googleapis.com/gmail/v1/users/me/history` +
         `?startHistoryId=${encodeURIComponent(syncToken)}` +
@@ -389,14 +446,15 @@ export class GmailAdapter implements IntegrationAdapter {
         historyUrl += `&pageToken=${encodeURIComponent(pageToken)}`;
       }
 
-      const data = await this.gmailGet<{
-        history?: Array<{
-          id?: string;
-          messagesAdded?: Array<{ message?: { id?: string } }>;
-        }>;
-        historyId?: string;
-        nextPageToken?: string;
-      }>(historyUrl, tokens.accessToken);
+      const data =
+        (await this.gmailGet<{
+          history?: Array<{
+            id?: string;
+            messagesAdded?: Array<{ message?: { id?: string } }>;
+          }>;
+          historyId?: string;
+          nextPageToken?: string;
+        }>(historyUrl, tokens.accessToken, { notFoundAsInvalidCursor: true })) ?? {};
 
       if (data.historyId) {
         latestHistoryId = data.historyId;
@@ -406,27 +464,33 @@ export class GmailAdapter implements IntegrationAdapter {
         for (const added of entry.messagesAdded || []) {
           const msgId = added.message?.id;
           if (msgId && !seenMessageIds.has(msgId)) {
+            if (seenMessageIds.size >= MAX_INCREMENTAL_MESSAGES) {
+              truncated = true;
+              break;
+            }
             seenMessageIds.add(msgId);
           }
         }
+        if (truncated) break;
       }
 
-      pageToken = data.nextPageToken;
+      if (truncated || (data.nextPageToken && pageCount >= MAX_INCREMENTAL_PAGES)) {
+        truncated = true;
+        pageToken = undefined;
+      } else {
+        pageToken = data.nextPageToken;
+      }
     } while (pageToken);
 
     for (const msgId of seenMessageIds) {
-      try {
-        const raw = await this.fetchMessageMetadata(msgId, tokens.accessToken);
-        const normalized = normalizeGmailMessage(raw, userId, accountId);
-        if (normalized) {
-          interruptions.push(normalized);
-        }
-      } catch (err) {
-        // If a newly added message was deleted before metadata fetch, skip it gracefully
-        if (err instanceof ProviderIntegrationError && err.code === 'INVALID_SYNC_TOKEN') {
-          continue;
-        }
-        throw err;
+      const raw = await this.fetchMessageMetadata(msgId, tokens.accessToken);
+      if (!raw) {
+        // Message deleted between history.list and messages.get; skip gracefully
+        continue;
+      }
+      const normalized = normalizeGmailMessage(raw, userId, accountId);
+      if (normalized) {
+        interruptions.push(normalized);
       }
     }
 
@@ -434,7 +498,8 @@ export class GmailAdapter implements IntegrationAdapter {
       provider: 'gmail',
       interruptions,
       calendarBlocks: [],
-      nextSyncToken: latestHistoryId,
+      nextSyncToken: truncated ? undefined : latestHistoryId,
+      partial: truncated,
       coverageNotes:
         'Incremental Gmail metadata sync via History API (messageAdded); message bodies and attachments are not accessed.',
     };

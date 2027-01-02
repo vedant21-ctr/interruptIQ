@@ -241,7 +241,7 @@ describe('Phase 10A: Gmail Integration, Metadata Sync, History Recovery & Privac
     );
 
     expect(hist.interruptions).toHaveLength(2);
-    expect(hist.nextSyncToken).toBe('906');
+    expect(hist.nextSyncToken).toBe('900');
     // Verify `q=` is never passed when using gmail.metadata scope
     const listUrls = fetchSpy.mock.calls
       .map((c) => String(c[0]))
@@ -410,5 +410,209 @@ describe('Phase 10A: Gmail Integration, Metadata Sync, History Recovery & Privac
     expect(disconnectRes.statusCode).toBe(200);
     expect(await repo.findConnection(userAId, 'gmail')).toBeNull();
     expect(await repo.findConnection(userAId, 'google')).not.toBeNull();
+  });
+
+  it('skips deleted messages (404), enforces request timeouts, bounds incremental pagination, and avoids revoking sibling Google Calendar', async () => {
+    const adapter = new GmailAdapter({ requestTimeoutMs: 500 });
+    const nowMs = Date.now();
+
+    // 1. Deleted message (404 on messages.get) is skipped without INVALID_SYNC_TOKEN
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        mockFetchResponse(200, { emailAddress: 'dev@example.com', historyId: '1000' })
+      )
+      .mockResolvedValueOnce(
+        mockFetchResponse(200, {
+          messages: [{ id: 'deleted-msg' }, { id: 'kept-msg' }],
+        })
+      )
+      .mockResolvedValueOnce(mockFetchResponse(404, { error: { message: 'Not Found' } }))
+      .mockResolvedValueOnce(
+        mockFetchResponse(200, {
+          id: 'kept-msg',
+          threadId: 't-kept',
+          internalDate: String(nowMs),
+          labelIds: ['INBOX'],
+          payload: {
+            headers: [
+              { name: 'From', value: 'peer@example.com' },
+              { name: 'Subject', value: 'Kept message' },
+            ],
+          },
+        })
+      );
+
+    const hist = await adapter.fetchHistoricalData(
+      userAId,
+      { accessToken: 'tok', scopes: [GMAIL_METADATA_SCOPE] },
+      {
+        start: new Date(nowMs - 3600_000).toISOString(),
+        end: new Date(nowMs).toISOString(),
+      }
+    );
+    expect(hist.interruptions).toHaveLength(1);
+    expect(hist.nextSyncToken).toBe('1000');
+
+    // 2. HTTP request timeout surfaces as PROVIDER_ERROR
+    const timeoutErr = new Error('The operation was aborted due to timeout');
+    timeoutErr.name = 'TimeoutError';
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(timeoutErr);
+    await expect(
+      adapter.fetchIncrementalData(
+        userAId,
+        { accessToken: 'tok', scopes: [GMAIL_METADATA_SCOPE] },
+        '1000'
+      )
+    ).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
+
+    // 3. Incremental pagination caps at MAX_INCREMENTAL_PAGES (10) and marks partial without advancing cursor
+    const fetchIncSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      mockFetchResponse(200, {
+        historyId: '2000',
+        history: [{ messagesAdded: [{ message: { id: 'dup-msg' } }] }],
+        nextPageToken: 'always-more',
+      })
+    );
+    // 10 history pages + 1 metadata fetch for 'dup-msg'
+    const cappedInc = await adapter.fetchIncrementalData(
+      userAId,
+      { accessToken: 'tok', scopes: [GMAIL_METADATA_SCOPE] },
+      '1000'
+    );
+    expect(cappedInc.partial).toBe(true);
+    expect(cappedInc.nextSyncToken).toBeUndefined();
+    expect(fetchIncSpy).toHaveBeenCalledTimes(11);
+
+    // 4. Local disconnect of Gmail must NOT revoke Google Calendar when sibling 'google' connection is active
+    const repo = new IntegrationsRepository(app.prisma);
+    const mockGmail = new GmailAdapter();
+    const revokeSpy = vi.spyOn(mockGmail, 'revokeConnection').mockResolvedValue(true);
+    const service = new IntegrationsService(repo, { gmail: mockGmail });
+
+    await repo.upsertConnection({
+      userId: userAId,
+      provider: 'google',
+      providerAccountId: 'cal@example.com',
+      accessToken: 'cal-tok',
+      scopes: ['https://www.googleapis.com/auth/calendar.events.readonly'],
+      status: 'CONNECTED',
+    });
+    await repo.upsertConnection({
+      userId: userAId,
+      provider: 'gmail',
+      providerAccountId: 'mail@example.com',
+      accessToken: 'mail-tok',
+      scopes: [GMAIL_METADATA_SCOPE],
+      status: 'CONNECTED',
+    });
+
+    await service.disconnectIntegration(userAId, 'gmail');
+    expect(revokeSpy).not.toHaveBeenCalled();
+
+    // Disconnecting the last Google-backed connection ('google') CAN revoke
+    const mockGoogle = { revokeConnection: vi.fn().mockResolvedValue(true) } as any;
+    const serviceWithGoogle = new IntegrationsService(repo, { google: mockGoogle });
+    await serviceWithGoogle.disconnectIntegration(userAId, 'google');
+    expect(mockGoogle.revokeConnection).toHaveBeenCalledWith('cal-tok');
+  });
+
+  it('skips deleted messages (404), enforces request timeouts, bounds incremental pagination, and avoids revoking sibling Google Calendar', async () => {
+    const adapter = new GmailAdapter({ requestTimeoutMs: 500 });
+    const nowMs = Date.now();
+
+    // 1. Deleted message (404 on messages.get) is skipped without INVALID_SYNC_TOKEN
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        mockFetchResponse(200, { emailAddress: 'dev@example.com', historyId: '1000' })
+      )
+      .mockResolvedValueOnce(
+        mockFetchResponse(200, {
+          messages: [{ id: 'deleted-msg' }, { id: 'kept-msg' }],
+        })
+      )
+      .mockResolvedValueOnce(mockFetchResponse(404, { error: { message: 'Not Found' } }))
+      .mockResolvedValueOnce(
+        mockFetchResponse(200, {
+          id: 'kept-msg',
+          threadId: 't-kept',
+          internalDate: String(nowMs),
+          labelIds: ['INBOX'],
+          payload: {
+            headers: [
+              { name: 'From', value: 'peer@example.com' },
+              { name: 'Subject', value: 'Kept message' },
+            ],
+          },
+        })
+      );
+
+    const hist = await adapter.fetchHistoricalData(
+      userAId,
+      { accessToken: 'tok', scopes: [GMAIL_METADATA_SCOPE] },
+      {
+        start: new Date(nowMs - 3600_000).toISOString(),
+        end: new Date(nowMs).toISOString(),
+      }
+    );
+    expect(hist.interruptions).toHaveLength(1);
+    expect(hist.nextSyncToken).toBe('1000');
+
+    // 2. HTTP request timeout surfaces as PROVIDER_ERROR
+    const timeoutErr = new Error('The operation was aborted due to timeout');
+    timeoutErr.name = 'TimeoutError';
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(timeoutErr);
+    await expect(
+      adapter.fetchIncrementalData(userAId, { accessToken: 'tok', scopes: [GMAIL_METADATA_SCOPE] }, '1000')
+    ).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
+
+    // 3. Incremental pagination caps at MAX_INCREMENTAL_PAGES (10) and marks partial without advancing cursor
+    const fetchIncSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      mockFetchResponse(200, {
+        historyId: '2000',
+        history: [{ messagesAdded: [{ message: { id: 'dup-msg' } }] }],
+        nextPageToken: 'always-more',
+      })
+    );
+    // 10 history pages + 1 metadata fetch for 'dup-msg'
+    const cappedInc = await adapter.fetchIncrementalData(
+      userAId,
+      { accessToken: 'tok', scopes: [GMAIL_METADATA_SCOPE] },
+      '1000'
+    );
+    expect(cappedInc.partial).toBe(true);
+    expect(cappedInc.nextSyncToken).toBeUndefined();
+    expect(fetchIncSpy).toHaveBeenCalledTimes(11);
+
+    // 4. Local disconnect of Gmail must NOT revoke Google Calendar when sibling 'google' connection is active
+    const repo = new IntegrationsRepository(app.prisma);
+    const mockGmail = new GmailAdapter();
+    const revokeSpy = vi.spyOn(mockGmail, 'revokeConnection').mockResolvedValue(true);
+    const service = new IntegrationsService(repo, { gmail: mockGmail });
+
+    await repo.upsertConnection({
+      userId: userAId,
+      provider: 'google',
+      providerAccountId: 'cal@example.com',
+      accessToken: 'cal-tok',
+      scopes: ['https://www.googleapis.com/auth/calendar.events.readonly'],
+      status: 'CONNECTED',
+    });
+    await repo.upsertConnection({
+      userId: userAId,
+      provider: 'gmail',
+      providerAccountId: 'mail@example.com',
+      accessToken: 'mail-tok',
+      scopes: [GMAIL_METADATA_SCOPE],
+      status: 'CONNECTED',
+    });
+
+    await service.disconnectIntegration(userAId, 'gmail');
+    expect(revokeSpy).not.toHaveBeenCalled();
+
+    // Disconnecting the last Google-backed connection ('google') CAN revoke
+    const mockGoogle = { revokeConnection: vi.fn().mockResolvedValue(true) } as any;
+    const serviceWithGoogle = new IntegrationsService(repo, { google: mockGoogle });
+    await serviceWithGoogle.disconnectIntegration(userAId, 'google');
+    expect(mockGoogle.revokeConnection).toHaveBeenCalledWith('cal-tok');
   });
 });
