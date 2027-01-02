@@ -4,28 +4,34 @@ import {
   EmbeddingProvider,
   EmbeddingUnavailableError,
   PINNED_EMBEDDING_MODEL_ID,
+  PINNED_EMBEDDING_MODEL_REVISION,
   PINNED_EMBEDDING_MODEL_VERSION,
   preprocessEmbeddingText,
 } from './interfaces';
 
 export interface EmbeddingGeneratorOptions {
   modelId?: string;
+  revision?: string;
   version?: string;
   inferenceTimeoutMs?: number;
   maxConcurrent?: number;
+  maxQueueSize?: number;
   cacheDir?: string;
   localFilesOnly?: boolean;
 }
 
 export class EmbeddingGenerator implements EmbeddingProvider {
   private readonly modelId: string;
+  private readonly revision: string;
   private readonly version: string;
   private readonly inferenceTimeoutMs: number;
   private readonly maxConcurrent: number;
+  private readonly maxQueueSize: number;
   private readonly cacheDir?: string;
   private readonly localFilesOnly: boolean;
 
   private extractorPromise: Promise<any> | null = null;
+  private initialized = false;
   private coldStartMs: number | null = null;
   private lastError: string | null = null;
   private activeCount = 0;
@@ -33,9 +39,11 @@ export class EmbeddingGenerator implements EmbeddingProvider {
 
   constructor(options: EmbeddingGeneratorOptions = {}) {
     this.modelId = options.modelId ?? PINNED_EMBEDDING_MODEL_ID;
+    this.revision = options.revision ?? PINNED_EMBEDDING_MODEL_REVISION;
     this.version = options.version ?? PINNED_EMBEDDING_MODEL_VERSION;
     this.inferenceTimeoutMs = options.inferenceTimeoutMs ?? 15_000;
     this.maxConcurrent = Math.max(1, options.maxConcurrent ?? 2);
+    this.maxQueueSize = Math.max(1, options.maxQueueSize ?? 32);
     this.cacheDir = options.cacheDir ?? process.env.HF_HOME ?? undefined;
     this.localFilesOnly = options.localFilesOnly ?? process.env.AI_LOCAL_FILES_ONLY === 'true';
   }
@@ -45,16 +53,17 @@ export class EmbeddingGenerator implements EmbeddingProvider {
   }
 
   getStatus(): EmbeddingModelStatus {
+    const disabled = process.env.AI_MODEL_DISABLED === 'true';
     return {
-      available: process.env.AI_MODEL_DISABLED !== 'true' && this.lastError === null,
+      available: !disabled && this.initialized && this.lastError === null,
+      initialized: this.initialized,
       modelId: this.modelId,
+      revision: this.revision,
       version: this.version,
       dimensions: EMBEDDING_DIMENSIONS,
       coldStartMs: this.coldStartMs,
-      lastError:
-        process.env.AI_MODEL_DISABLED === 'true'
-          ? 'Disabled via AI_MODEL_DISABLED'
-          : this.lastError,
+      queueDepth: this.waitQueue.length,
+      lastError: disabled ? 'Disabled via AI_MODEL_DISABLED' : this.lastError,
     };
   }
 
@@ -76,11 +85,14 @@ export class EmbeddingGenerator implements EmbeddingProvider {
           }
           const extractor = await transformers.pipeline('feature-extraction', this.modelId, {
             dtype: 'q8',
+            revision: this.revision,
           });
           this.coldStartMs = Math.round(performance.now() - start);
+          this.initialized = true;
           this.lastError = null;
           return extractor;
         } catch (err: any) {
+          this.initialized = false;
           this.lastError = err?.message || 'Failed to load ONNX embedding model';
           this.extractorPromise = null;
           throw new EmbeddingUnavailableError(this.lastError!);
@@ -95,6 +107,11 @@ export class EmbeddingGenerator implements EmbeddingProvider {
     if (this.activeCount < this.maxConcurrent) {
       this.activeCount += 1;
       return;
+    }
+    if (this.waitQueue.length >= this.maxQueueSize) {
+      throw new EmbeddingUnavailableError(
+        `Embedding inference queue full (${this.maxQueueSize} waiting).`
+      );
     }
     await new Promise<void>((resolve) => {
       this.waitQueue.push(resolve);
@@ -115,23 +132,12 @@ export class EmbeddingGenerator implements EmbeddingProvider {
     }
 
     await this.acquireSlot();
-    try {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    // Track actual inference completion so the concurrency slot is only freed after work finishes
+    const workPromise = (async () => {
       const extractor = await this.getExtractor();
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => {
-          reject(
-            new EmbeddingUnavailableError(
-              `Embedding inference timed out after ${this.inferenceTimeoutMs}ms`
-            )
-          );
-        }, this.inferenceTimeoutMs);
-      });
-
-      const output = await Promise.race([
-        extractor(cleaned, { pooling: 'mean', normalize: true }),
-        timeoutPromise,
-      ]);
-
+      const output = await extractor(cleaned, { pooling: 'mean', normalize: true });
       const vector = Array.from(output.data as Float32Array | number[]);
       if (vector.length !== EMBEDDING_DIMENSIONS) {
         throw new EmbeddingUnavailableError(
@@ -139,6 +145,20 @@ export class EmbeddingGenerator implements EmbeddingProvider {
         );
       }
       return vector;
+    })();
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(
+          new EmbeddingUnavailableError(
+            `Embedding inference timed out after ${this.inferenceTimeoutMs}ms`
+          )
+        );
+      }, this.inferenceTimeoutMs);
+    });
+
+    try {
+      return await Promise.race([workPromise, timeoutPromise]);
     } catch (err: any) {
       if (err instanceof EmbeddingUnavailableError) {
         throw err;
@@ -146,7 +166,8 @@ export class EmbeddingGenerator implements EmbeddingProvider {
       this.lastError = err?.message || 'Embedding inference failed';
       throw new EmbeddingUnavailableError(this.lastError!);
     } finally {
-      this.releaseSlot();
+      if (timer) clearTimeout(timer);
+      workPromise.finally(() => this.releaseSlot()).catch(() => {});
     }
   }
 }

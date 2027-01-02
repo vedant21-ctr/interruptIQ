@@ -502,6 +502,16 @@ export function InboxPage() {
                       Intent:{' '}
                       <span className="font-medium">{selected.aiClassification.intent}</span>
                     </div>
+                    {selected.aiClassification.evidenceType && (
+                      <div className="text-[10px] text-[var(--text-muted)]">
+                        Evidence analyzed:{' '}
+                        {selected.aiClassification.evidenceType === 'provider_metadata'
+                          ? 'Authorized Provider Metadata'
+                          : selected.aiClassification.evidenceType === 'notification_text'
+                            ? 'Notification Text'
+                            : 'User-Supplied Content'}
+                      </div>
+                    )}
                     <div className="text-[11px] text-[var(--text-muted)]">
                       {selected.aiClassification.explanation}
                     </div>

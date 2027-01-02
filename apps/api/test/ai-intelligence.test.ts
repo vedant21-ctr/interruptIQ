@@ -118,6 +118,68 @@ describe('Phase 8: Real ONNX AI, Multilingual Classification, Clustering & Priva
     });
     expect(exportRes.statusCode).toBe(200);
     expect(exportRes.json().export.notificationClusters.length).toBeGreaterThanOrEqual(1);
+
+    // Concurrent ingestion of two related events must serialize cleanly with exact memberCount
+    const [conc1, conc2] = await Promise.all([
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/events',
+        headers: { cookie: userACookie, origin: 'http://localhost:5173' },
+        payload: {
+          source: 'GitHub',
+          sender: 'acme/core-api',
+          title: 'PR #42 CI check update',
+          body: 'Please review PR #42 deploy checks',
+          category: 'development',
+          metadata: { github: { repositoryFullName: 'acme/core-api' } },
+        },
+      }),
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/events',
+        headers: { cookie: userACookie, origin: 'http://localhost:5173' },
+        payload: {
+          source: 'GitHub',
+          sender: 'acme/core-api',
+          title: 'PR #42 deploy review ping',
+          body: 'Please review PR #42 deploy readiness',
+          category: 'development',
+          metadata: { github: { repositoryFullName: 'acme/core-api' } },
+        },
+      }),
+    ]);
+    expect(conc1.statusCode).toBe(201);
+    expect(conc2.statusCode).toBe(201);
+
+    const clustersAfterConc = await app.inject({
+      method: 'GET',
+      url: '/api/v1/events/clusters',
+      headers: { cookie: userACookie },
+    });
+    const totalMembers = clustersAfterConc
+      .json()
+      .clusters.reduce((sum: number, c: any) => sum + c.memberCount, 0);
+    const totalEvents = await app.prisma.event.count({ where: { userId: userAId } });
+    expect(totalMembers).toBe(totalEvents);
+
+    // Deleting an event must decrement cluster memberCount and remove empty clusters
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/events/${conc2.json().event.id}`,
+      headers: { cookie: userACookie, origin: 'http://localhost:5173' },
+    });
+    expect(delRes.statusCode).toBe(200);
+
+    const clustersAfterDel = await app.inject({
+      method: 'GET',
+      url: '/api/v1/events/clusters',
+      headers: { cookie: userACookie },
+    });
+    const totalMembersAfterDel = clustersAfterDel
+      .json()
+      .clusters.reduce((sum: number, c: any) => sum + c.memberCount, 0);
+    const totalEventsAfterDel = await app.prisma.event.count({ where: { userId: userAId } });
+    expect(totalMembersAfterDel).toBe(totalEventsAfterDel);
   }, 60_000);
 
   it('respects analysisPaused privacy preference and handles model unavailable gracefully', async () => {

@@ -112,8 +112,37 @@ export class EventRepository {
   }
 
   async deleteByIdAndUserId(id: string, userId: string) {
-    return this.prisma.event.deleteMany({
-      where: { id, userId },
+    return this.prisma.$transaction(async (tx) => {
+      const target = await tx.event.findFirst({
+        where: { id, userId },
+        select: { id: true, clusterId: true },
+      });
+      if (!target) {
+        return { count: 0 };
+      }
+
+      const deleted = await tx.event.deleteMany({
+        where: { id, userId },
+      });
+
+      if (target.clusterId) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+        const remainingCount = await tx.event.count({
+          where: { clusterId: target.clusterId, userId },
+        });
+        if (remainingCount === 0) {
+          await tx.notificationCluster.deleteMany({
+            where: { id: target.clusterId, userId },
+          });
+        } else {
+          await tx.notificationCluster.updateMany({
+            where: { id: target.clusterId, userId },
+            data: { memberCount: remainingCount },
+          });
+        }
+      }
+
+      return deleted;
     });
   }
 }

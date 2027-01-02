@@ -81,24 +81,39 @@ const PROTOTYPE_ANCHORS: Record<Exclude<NotificationCategory, 'UNKNOWN'>, string
   ],
 };
 
+// Unicode-safe boundary helpers (JS \b fails on non-Latin scripts such as Devanagari)
+const U_START = '(?:^|[\\s,.;:!?()\\[\\]"\'/-])';
+const U_END = '(?:$|[\\s,.;:!?()\\[\\]"\'/-])';
+
 const NEGATION_URGENCY_PATTERNS = [
-  /\bno\s+urgent\b/i,
-  /\bnot\s+urgent\b/i,
-  /\bno\s+action\s+(?:is\s+)?required\b/i,
-  /\bno\s+immediate\s+action\b/i,
-  /\bfyi\s+only\b/i,
-  /\bkoi\s+jaldi\s+nahi\b/i,
-  /\bजरूरी\s+नहीं\b/i,
-  /\bआवश्यकता\s+नहीं\b/i,
+  new RegExp(`${U_START}no\\s+urgent${U_END}`, 'i'),
+  new RegExp(`${U_START}not\\s+urgent${U_END}`, 'i'),
+  new RegExp(`${U_START}non[-\\s]?urgent${U_END}`, 'i'),
+  new RegExp(
+    `${U_START}no\\s+(?:immediate\\s+)?action\\s+(?:is\\s+)?(?:required|needed)${U_END}`,
+    'i'
+  ),
+  new RegExp(`${U_START}fyi\\s+only${U_END}`, 'i'),
+  new RegExp(`${U_START}(?:koi\\s+jaldi\\s+nahi|urgent\\s+nahi\\s+hai)${U_END}`, 'i'),
+  new RegExp(`${U_START}(?:जरूरी\\s+नहीं|आवश्यकता\\s+नहीं|जरूरत\\s+नहीं)${U_END}`, 'u'),
 ];
 
 const DEFERRED_TIME_PATTERNS = [
-  /\btomorrow\b/i,
-  /\bnext\s+week\b/i,
-  /\bwhenever\s+you\s+have\s+time\b/i,
-  /\bno\s+rush\b/i,
-  /\bkal\s+(?:dekh|check|kar)/i,
-  /\bकल\b/i,
+  new RegExp(
+    `${U_START}(?:tomorrow|next\\s+week|no\\s+rush|whenever\\s+you\\s+have\\s+time)${U_END}`,
+    'i'
+  ),
+  new RegExp(`${U_START}kal(?:\\s+(?:dekh|check|kar|review))?${U_END}`, 'i'),
+  new RegExp(`${U_START}(?:कल|अगले\\s+सप्ताह)${U_END}`, 'u'),
+];
+
+// Explicit critical-incident / security phrases that must NOT be downgraded by unrelated negation
+const POSITIVE_CRITICAL_INCIDENT_PATTERNS = [
+  new RegExp(
+    `${U_START}(?:production\\s+outage|service\\s+down|sev[-\\s]?[01]|data\\s+breach|security\\s+(?:alert|incident|vulnerability)|cve-\\d{4}-\\d+)${U_END}`,
+    'i'
+  ),
+  new RegExp(`${U_START}(?:प्रोडक्शन\\s+आउटेज|सुरक्षा\\s+चेतावनी)${U_END}`, 'u'),
 ];
 
 export class MultilingualNotificationClassifier {
@@ -124,7 +139,9 @@ export class MultilingualNotificationClassifier {
         for (const [category, texts] of entries) {
           const vectors: number[][] = [];
           for (const text of texts) {
-            vectors.push(await this.embeddingService.getEmbedding(text));
+            vectors.push(
+              await this.embeddingService.getEmbedding(text, { scope: 'public:prototype' })
+            );
           }
           result.push({ category, vectors });
         }
@@ -137,7 +154,7 @@ export class MultilingualNotificationClassifier {
     return this.prototypeVectorsPromise;
   }
 
-  async classify(text: string): Promise<MultilingualClassificationResult> {
+  async classify(text: string, cacheScope?: string): Promise<MultilingualClassificationResult> {
     const cleaned = preprocessEmbeddingText(text);
     const modelVersion = this.embeddingService.getVersion() || PINNED_EMBEDDING_MODEL_VERSION;
 
@@ -157,10 +174,15 @@ export class MultilingualNotificationClassifier {
 
     const negationDetected = NEGATION_URGENCY_PATTERNS.some((re) => re.test(cleaned));
     const deferredTimeDetected = DEFERRED_TIME_PATTERNS.some((re) => re.test(cleaned));
+    const positiveCriticalDetected = POSITIVE_CRITICAL_INCIDENT_PATTERNS.some((re) =>
+      re.test(cleaned)
+    );
 
     try {
       const [inputVector, prototypes] = await Promise.all([
-        this.embeddingService.getEmbedding(cleaned),
+        this.embeddingService.getEmbedding(cleaned, {
+          scope: cacheScope || 'public:prototype',
+        }),
         this.getPrototypeVectors(),
       ]);
 
@@ -186,9 +208,14 @@ export class MultilingualNotificationClassifier {
         };
       }
 
-      // Negation & deferral contextual overrides
-      if (
+      // Never downgrade explicit critical security/outage signals due to unrelated negation
+      if (positiveCriticalDetected) {
+        if (top.category !== 'SECURITY_ALERT') {
+          top = { category: 'URGENT_TIME_SENSITIVE', score: top.score };
+        }
+      } else if (
         negationDetected &&
+        top.category !== 'SECURITY_ALERT' &&
         (top.category === 'URGENT_TIME_SENSITIVE' || top.category === 'DIRECT_REQUEST')
       ) {
         top = { category: 'INFORMATIONAL', score: top.score };
@@ -201,7 +228,13 @@ export class MultilingualNotificationClassifier {
         MultilingualClassificationResult['urgency']
       > = {
         SECURITY_ALERT: 'critical',
-        URGENT_TIME_SENSITIVE: negationDetected ? 'low' : deferredTimeDetected ? 'medium' : 'high',
+        URGENT_TIME_SENSITIVE: positiveCriticalDetected
+          ? 'critical'
+          : negationDetected
+            ? 'low'
+            : deferredTimeDetected
+              ? 'medium'
+              : 'high',
         DIRECT_REQUEST: deferredTimeDetected ? 'medium' : 'high',
         REVIEW_REQUEST: deferredTimeDetected ? 'medium' : 'high',
         ASSIGNMENT: 'medium',
@@ -235,11 +268,13 @@ export class MultilingualNotificationClassifier {
         similarityScore: Number(top.score.toFixed(4)),
         negationDetected,
         deferredTimeDetected,
-        explanation: negationDetected
-          ? `Classified as ${top.category} (negated urgency phrase detected).`
-          : deferredTimeDetected
-            ? `Classified as ${top.category} (deferred timeframe detected).`
-            : `Classified as ${top.category} via ONNX multilingual embedding similarity (${top.score.toFixed(2)}).`,
+        explanation: positiveCriticalDetected
+          ? `Classified as ${top.category} (critical incident safeguard preserved).`
+          : negationDetected
+            ? `Classified as ${top.category} (negated urgency phrase detected).`
+            : deferredTimeDetected
+              ? `Classified as ${top.category} (deferred timeframe detected).`
+              : `Classified as ${top.category} via ONNX multilingual embedding similarity (${top.score.toFixed(2)}).`,
       };
     } catch (err: any) {
       const reason =

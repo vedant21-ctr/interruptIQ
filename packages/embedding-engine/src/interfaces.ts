@@ -1,6 +1,7 @@
 export const EMBEDDING_DIMENSIONS = 384;
 export const PINNED_EMBEDDING_MODEL_ID = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
-export const PINNED_EMBEDDING_MODEL_VERSION = 'paraphrase-multilingual-MiniLM-L12-v2@q8';
+export const PINNED_EMBEDDING_MODEL_REVISION = '2c4055b12046f11709e9df2c122e59ffbdc2f900';
+export const PINNED_EMBEDDING_MODEL_VERSION = 'paraphrase-multilingual-MiniLM-L12-v2@2c4055b1-q8';
 
 export class EmbeddingUnavailableError extends Error {
   readonly code = 'EMBEDDING_MODEL_UNAVAILABLE';
@@ -12,10 +13,13 @@ export class EmbeddingUnavailableError extends Error {
 
 export interface EmbeddingModelStatus {
   available: boolean;
+  initialized: boolean;
   modelId: string;
+  revision: string;
   version: string;
   dimensions: number;
   coldStartMs: number | null;
+  queueDepth: number;
   lastError: string | null;
 }
 

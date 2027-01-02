@@ -462,6 +462,7 @@ export class IntegrationsRepository {
         sender: item.senderId,
         title,
         body,
+        evidenceType: 'provider_metadata',
         metadata: (event.metadata as Record<string, any>) || null,
       });
       if (enriched.classification.source === 'onnx_multilingual_prototype') {

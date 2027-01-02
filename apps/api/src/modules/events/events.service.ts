@@ -47,6 +47,7 @@ export class EventService {
           sender: created.sender,
           title: created.title,
           body: created.body,
+          evidenceType: 'user_supplied',
           metadata: (created.metadata as Record<string, any>) || null,
         });
         return this.mapToResponseDto({

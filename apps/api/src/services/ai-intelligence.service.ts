@@ -11,6 +11,9 @@ import {
 } from '@interrupt-iq/embedding-engine';
 import { cacheService } from './cache.service';
 
+export type ClassificationEvidenceType =
+  'provider_metadata' | 'notification_text' | 'user_supplied';
+
 export interface EventClusteringInput {
   id: string;
   userId: string;
@@ -18,7 +21,12 @@ export interface EventClusteringInput {
   sender: string;
   title: string;
   body: string;
+  evidenceType?: ClassificationEvidenceType;
   metadata?: Record<string, any> | null;
+}
+
+export interface StoredAiClassification extends MultilingualClassificationResult {
+  evidenceType: ClassificationEvidenceType;
 }
 
 export class AiIntelligenceService {
@@ -30,11 +38,16 @@ export class AiIntelligenceService {
     this.generator = new EmbeddingGenerator({
       inferenceTimeoutMs: 15_000,
       maxConcurrent: 2,
+      maxQueueSize: 32,
     });
-    const cache = new EmbeddingCache(1000, {
-      get: async (key) => cacheService.get<number[]>(key),
-      set: async (key, val) => cacheService.set(key, val, 3600),
-    });
+    const cache = new EmbeddingCache(
+      1000,
+      {
+        get: async (key) => cacheService.get<number[]>(key),
+        set: async (key, val, ttlSeconds) => cacheService.set(key, val, ttlSeconds ?? 3600),
+      },
+      3600
+    );
     this.embeddingService = new EmbeddingService(this.generator, cache);
     this.classifier = new MultilingualNotificationClassifier(this.embeddingService);
   }
@@ -43,13 +56,23 @@ export class AiIntelligenceService {
     return this.generator.getStatus();
   }
 
-  async classifyAndEmbed(text: string): Promise<{
+  async classifyAndEmbed(
+    text: string,
+    userId?: string,
+    evidenceType: ClassificationEvidenceType = 'user_supplied'
+  ): Promise<{
     embedding: number[] | null;
     embeddingVersion: string;
-    classification: MultilingualClassificationResult;
+    classification: StoredAiClassification;
   }> {
     const version = this.embeddingService.getVersion() || PINNED_EMBEDDING_MODEL_VERSION;
-    const classification = await this.classifier.classify(text);
+    const scope = userId ? `user:${userId}` : 'public:prototype';
+    const rawClassification = await this.classifier.classify(text, scope);
+    const classification: StoredAiClassification = {
+      ...rawClassification,
+      evidenceType,
+    };
+
     if (classification.source === 'model_unavailable') {
       return {
         embedding: null,
@@ -59,7 +82,10 @@ export class AiIntelligenceService {
     }
 
     try {
-      const embedding = await this.embeddingService.getEmbedding(text);
+      const embedding = await this.embeddingService.getEmbedding(text, {
+        scope,
+        modelVersion: version,
+      });
       return { embedding, embeddingVersion: version, classification };
     } catch {
       return { embedding: null, embeddingVersion: version, classification };
@@ -81,17 +107,17 @@ export class AiIntelligenceService {
   }
 
   /**
-   * Generates real embeddings & multilingual classification, then clusters
-   * semantically related notifications strictly within the owning user's data.
-   * Preserves all original Event rows and never deletes or suppresses events.
+   * Transactionally and idempotently enriches & clusters an event strictly within the owning user's data.
+   * Uses a per-user PostgreSQL advisory transaction lock to prevent concurrent centroid/memberCount races.
    */
   async enrichAndClusterEvent(
     prisma: PrismaClient,
     event: EventClusteringInput
   ): Promise<{
     clusterId: string | null;
-    classification: MultilingualClassificationResult;
+    classification: StoredAiClassification;
   }> {
+    const evidenceType: ClassificationEvidenceType = event.evidenceType || 'user_supplied';
     const user = await prisma.user.findUnique({
       where: { id: event.userId },
       select: { privacyPreferences: true, deletedAt: true },
@@ -105,6 +131,7 @@ export class AiIntelligenceService {
           urgency: 'unknown',
           intent: 'unknown',
           source: 'model_unavailable',
+          evidenceType,
           modelVersion: this.embeddingService.getVersion(),
           similarityScore: null,
           negationDetected: false,
@@ -123,6 +150,7 @@ export class AiIntelligenceService {
           urgency: 'unknown',
           intent: 'unknown',
           source: 'model_unavailable',
+          evidenceType,
           modelVersion: this.embeddingService.getVersion(),
           similarityScore: null,
           negationDetected: false,
@@ -133,73 +161,98 @@ export class AiIntelligenceService {
     }
 
     const text = `${event.title}. ${event.body}`.trim();
-    const { embedding, embeddingVersion, classification } = await this.classifyAndEmbed(text);
+    const { embedding, embeddingVersion, classification } = await this.classifyAndEmbed(
+      text,
+      event.userId,
+      evidenceType
+    );
 
-    let clusterId: string | null = null;
-    if (embedding && embedding.length > 0) {
-      const providerGroupKey = this.deriveProviderGroupKey(event);
-      const recentClusters = await prisma.notificationCluster.findMany({
-        where: { userId: event.userId },
-        orderBy: { updatedAt: 'desc' },
-        take: 40,
+    const providerGroupKey = this.deriveProviderGroupKey(event);
+
+    const clusterId = await prisma.$transaction(async (tx) => {
+      // Serialize cluster updates per userId without blocking other users
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${event.userId}))`;
+
+      const existingEvent = await tx.event.findFirst({
+        where: { id: event.id, userId: event.userId },
+        select: { id: true, clusterId: true, embeddingVersion: true },
       });
+      if (!existingEvent) {
+        return null;
+      }
 
-      let bestCluster: (typeof recentClusters)[number] | null = null;
-      let bestScore = -1;
+      // Idempotency guard: do not re-count an already enriched & clustered event for the same model version
+      if (existingEvent.clusterId && existingEvent.embeddingVersion === embeddingVersion) {
+        return existingEvent.clusterId;
+      }
 
-      for (const c of recentClusters) {
-        if (!Array.isArray(c.centroid) || c.centroid.length !== embedding.length) continue;
-        const sim = cosineSimilarity(embedding, c.centroid);
-        const sameGroup = Boolean(providerGroupKey && c.providerGroupKey === providerGroupKey);
-        const threshold = sameGroup ? 0.62 : 0.78;
-        if (sim >= threshold && sim > bestScore) {
-          bestScore = sim;
-          bestCluster = c;
+      let resolvedClusterId: string | null = null;
+      if (embedding && embedding.length > 0) {
+        const recentClusters = await tx.notificationCluster.findMany({
+          where: { userId: event.userId, modelVersion: embeddingVersion },
+          orderBy: { updatedAt: 'desc' },
+          take: 40,
+        });
+
+        let bestCluster: (typeof recentClusters)[number] | null = null;
+        let bestScore = -1;
+
+        for (const c of recentClusters) {
+          if (!Array.isArray(c.centroid) || c.centroid.length !== embedding.length) continue;
+          const sim = cosineSimilarity(embedding, c.centroid);
+          const sameGroup = Boolean(providerGroupKey && c.providerGroupKey === providerGroupKey);
+          const threshold = sameGroup ? 0.62 : 0.78;
+          if (sim >= threshold && sim > bestScore) {
+            bestScore = sim;
+            bestCluster = c;
+          }
+        }
+
+        if (bestCluster) {
+          const nextCount = bestCluster.memberCount + 1;
+          const updatedCentroid = bestCluster.centroid.map(
+            (val, idx) => (val * bestCluster!.memberCount + embedding[idx]) / nextCount
+          );
+          const norm = Math.sqrt(updatedCentroid.reduce((acc, v) => acc + v * v, 0)) || 1;
+          const normalizedCentroid = updatedCentroid.map((v) => v / norm);
+
+          await tx.notificationCluster.update({
+            where: { id: bestCluster.id },
+            data: {
+              centroid: normalizedCentroid,
+              memberCount: nextCount,
+              updatedAt: new Date(),
+            },
+          });
+          resolvedClusterId = bestCluster.id;
+        } else {
+          const createdCluster = await tx.notificationCluster.create({
+            data: {
+              userId: event.userId,
+              title: event.title.slice(0, 140),
+              category: classification.category,
+              source: event.source,
+              providerGroupKey,
+              centroid: embedding,
+              modelVersion: embeddingVersion,
+              memberCount: 1,
+            },
+          });
+          resolvedClusterId = createdCluster.id;
         }
       }
 
-      if (bestCluster) {
-        const nextCount = bestCluster.memberCount + 1;
-        const updatedCentroid = bestCluster.centroid.map(
-          (val, idx) => (val * bestCluster!.memberCount + embedding[idx]) / nextCount
-        );
-        const norm = Math.sqrt(updatedCentroid.reduce((acc, v) => acc + v * v, 0)) || 1;
-        const normalizedCentroid = updatedCentroid.map((v) => v / norm);
+      await tx.event.updateMany({
+        where: { id: event.id, userId: event.userId },
+        data: {
+          ...(embedding ? { embedding } : {}),
+          embeddingVersion,
+          aiClassification: classification as unknown as Prisma.InputJsonValue,
+          ...(resolvedClusterId ? { clusterId: resolvedClusterId } : {}),
+        },
+      });
 
-        await prisma.notificationCluster.update({
-          where: { id: bestCluster.id },
-          data: {
-            centroid: normalizedCentroid,
-            memberCount: nextCount,
-            updatedAt: new Date(),
-          },
-        });
-        clusterId = bestCluster.id;
-      } else {
-        const createdCluster = await prisma.notificationCluster.create({
-          data: {
-            userId: event.userId,
-            title: event.title.slice(0, 140),
-            category: classification.category,
-            source: event.source,
-            providerGroupKey,
-            centroid: embedding,
-            modelVersion: embeddingVersion,
-            memberCount: 1,
-          },
-        });
-        clusterId = createdCluster.id;
-      }
-    }
-
-    await prisma.event.updateMany({
-      where: { id: event.id, userId: event.userId },
-      data: {
-        ...(embedding ? { embedding } : {}),
-        embeddingVersion,
-        aiClassification: classification as unknown as Prisma.InputJsonValue,
-        ...(clusterId ? { clusterId } : {}),
-      },
+      return resolvedClusterId;
     });
 
     return { clusterId, classification };
@@ -207,7 +260,7 @@ export class AiIntelligenceService {
 
   async getUserClusters(prisma: PrismaClient, userId: string, limit = 20) {
     return prisma.notificationCluster.findMany({
-      where: { userId },
+      where: { userId, memberCount: { gt: 0 } },
       orderBy: { updatedAt: 'desc' },
       take: limit,
       include: {

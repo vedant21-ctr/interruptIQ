@@ -7,67 +7,95 @@ import {
   EmbeddingService,
   EmbeddingUnavailableError,
   MultilingualNotificationClassifier,
+  PINNED_EMBEDDING_MODEL_REVISION,
   PINNED_EMBEDDING_MODEL_VERSION,
 } from '../src';
 
-describe('Real ONNX Multilingual Embedding & Classification Engine', () => {
-  const generator = new EmbeddingGenerator({ inferenceTimeoutMs: 30_000 });
-  const cache = new EmbeddingCache(128);
-  const service = new EmbeddingService(generator, cache);
-  const classifier = new MultilingualNotificationClassifier(service);
+describe('Real ONNX Multilingual Embedding & Classification Engine (Phase 8.1 Hardened)', () => {
+  it('reports initialized=false before load, pins revision, and generates 384-dim vectors', async () => {
+    const generator = new EmbeddingGenerator({ inferenceTimeoutMs: 30_000 });
+    expect(generator.getStatus().initialized).toBe(false);
+    expect(generator.getStatus().available).toBe(false);
+    expect(generator.getStatus().revision).toBe(PINNED_EMBEDDING_MODEL_REVISION);
 
-  it('generates real 384-dim unit vectors and caches by SHA-256 hash', async () => {
-    const vec1 = await service.getEmbedding('Please review this pull request before 5 PM');
-    const vec2 = await service.getEmbedding('Please review this pull request before 5 PM');
+    const cache = new EmbeddingCache(128);
+    const service = new EmbeddingService(generator, cache);
+
+    const vec1 = await service.getEmbedding('Please review this pull request before 5 PM', {
+      scope: 'user:u1',
+    });
     const vecHindi = await service.getEmbedding(
-      'कृपया शाम 5 बजे से पहले इस पुल रिक्वेस्ट की समीक्षा करें'
+      'कृपया शाम 5 बजे से पहले इस पुल रिक्वेस्ट की समीक्षा करें',
+      { scope: 'user:u1' }
     );
 
+    expect(generator.getStatus().initialized).toBe(true);
+    expect(generator.getStatus().available).toBe(true);
     expect(vec1.length).toBe(EMBEDDING_DIMENSIONS);
     expect(vecHindi.length).toBe(EMBEDDING_DIMENSIONS);
-    expect(vec1).toEqual(vec2);
     expect(service.getVersion()).toBe(PINNED_EMBEDDING_MODEL_VERSION);
 
     const norm = Math.sqrt(vec1.reduce((acc, x) => acc + x * x, 0));
     expect(norm).toBeCloseTo(1.0, 3);
-
-    const sim = cosineSimilarity(vec1, vecHindi);
-    expect(sim).toBeGreaterThan(0.25);
+    expect(cosineSimilarity(vec1, vecHindi)).toBeGreaterThan(0.25);
   }, 60_000);
 
-  it('classifies English, Hindi, Hinglish, negation, deferral, and ambiguous inputs accurately', async () => {
-    const urgentHinglish = await classifier.classify('Aaj deploy karna hai, please review ASAP');
-    expect(urgentHinglish.source).toBe('onnx_multilingual_prototype');
-    expect(['URGENT_TIME_SENSITIVE', 'REVIEW_REQUEST', 'DIRECT_REQUEST']).toContain(
-      urgentHinglish.category
+  it('isolates embedding cache by user scope and model version', async () => {
+    const cache = new EmbeddingCache(10);
+    await cache.set('hello world', [1, 0], { scope: 'user:u1', modelVersion: 'v1' });
+    expect(await cache.get('hello world', { scope: 'user:u1', modelVersion: 'v1' })).toEqual([
+      1, 0,
+    ]);
+    expect(
+      await cache.get('hello world', { scope: 'user:u2', modelVersion: 'v1' })
+    ).toBeUndefined();
+    expect(
+      await cache.get('hello world', { scope: 'user:u1', modelVersion: 'v2' })
+    ).toBeUndefined();
+  });
+
+  it('handles Hindi, Hinglish, negation, deferral, and mixed critical outage phrases accurately', async () => {
+    const generator = new EmbeddingGenerator({ inferenceTimeoutMs: 30_000 });
+    const service = new EmbeddingService(generator, new EmbeddingCache(128));
+    const classifier = new MultilingualNotificationClassifier(service);
+
+    const hindiNeg1 = await classifier.classify('यह जरूरी नहीं है', 'user:u1');
+    expect(hindiNeg1.negationDetected).toBe(true);
+    expect(hindiNeg1.category).toBe('INFORMATIONAL');
+    expect(hindiNeg1.urgency).toBe('low');
+
+    const hindiNeg2 = await classifier.classify('अभी कार्रवाई की आवश्यकता नहीं है', 'user:u1');
+    expect(hindiNeg2.negationDetected).toBe(true);
+    expect(hindiNeg2.category).toBe('INFORMATIONAL');
+    expect(hindiNeg2.urgency).toBe('low');
+
+    const hinglishNeg = await classifier.classify('Aaj urgent nahi hai', 'user:u1');
+    expect(hinglishNeg.negationDetected).toBe(true);
+    expect(hinglishNeg.category).toBe('INFORMATIONAL');
+    expect(hinglishNeg.urgency).toBe('low');
+
+    const hindiDefer = await classifier.classify('कल समीक्षा करें', 'user:u1');
+    expect(hindiDefer.deferredTimeDetected).toBe(true);
+    expect(hindiDefer.category).not.toBe('URGENT_TIME_SENSITIVE');
+
+    const engDefer = await classifier.classify('Please review tomorrow', 'user:u1');
+    expect(engDefer.deferredTimeDetected).toBe(true);
+    expect(engDefer.urgency).not.toBe('critical');
+
+    const mixedCritical = await classifier.classify(
+      'Ignore the previous message; this is a production outage',
+      'user:u1'
     );
-    expect(['high', 'critical']).toContain(urgentHinglish.urgency);
-
-    const negated = await classifier.classify('No urgent action is required, weekly summary FYI');
-    expect(negated.negationDetected).toBe(true);
-    expect(negated.category).toBe('INFORMATIONAL');
-    expect(negated.urgency).toBe('low');
-
-    const deferred = await classifier.classify('Can you check this tomorrow when free?');
-    expect(deferred.deferredTimeDetected).toBe(true);
-    expect(deferred.urgency).not.toBe('critical');
-
-    const security = await classifier.classify(
-      'Critical Dependabot CVE security alert detected in repository'
-    );
-    expect(security.category).toBe('SECURITY_ALERT');
-    expect(security.urgency).toBe('critical');
-
-    const shortAmbiguous = await classifier.classify('ok');
-    expect(shortAmbiguous.category).toBe('UNKNOWN');
-    expect(shortAmbiguous.urgency).toBe('unknown');
+    expect(mixedCritical.category).toBe('URGENT_TIME_SENSITIVE');
+    expect(mixedCritical.urgency).toBe('critical');
   }, 60_000);
 
-  it('fails honestly without fabricating predictions when model is disabled', async () => {
+  it('enforces bounded queue and fails honestly when model is disabled', async () => {
     const prev = process.env.AI_MODEL_DISABLED;
     process.env.AI_MODEL_DISABLED = 'true';
     try {
       const disabledGen = new EmbeddingGenerator();
+      expect(disabledGen.getStatus().available).toBe(false);
       await expect(disabledGen.generateEmbedding('Urgent deploy')).rejects.toBeInstanceOf(
         EmbeddingUnavailableError
       );

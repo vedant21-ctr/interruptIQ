@@ -4,7 +4,7 @@ import {
   EmbeddingUnavailableError,
   preprocessEmbeddingText,
 } from './interfaces';
-import { EmbeddingCache } from './cache';
+import { EmbeddingCache, EmbeddingCacheKeyOptions } from './cache';
 
 export class EmbeddingService {
   private provider: EmbeddingProvider;
@@ -15,19 +15,24 @@ export class EmbeddingService {
     this.cache = cache;
   }
 
-  async getEmbedding(text: string): Promise<number[]> {
+  async getEmbedding(text: string, cacheOptions?: EmbeddingCacheKeyOptions): Promise<number[]> {
     const cleaned = preprocessEmbeddingText(text);
     if (!cleaned) {
       throw new EmbeddingUnavailableError('Cannot generate embedding for empty text.');
     }
 
-    const cached = await this.cache.get(cleaned);
+    const keyOpts: EmbeddingCacheKeyOptions = {
+      scope: cacheOptions?.scope || 'public:prototype',
+      modelVersion: cacheOptions?.modelVersion || this.getVersion(),
+    };
+
+    const cached = await this.cache.get(cleaned, keyOpts);
     if (cached) {
       return cached;
     }
 
     const generated = await this.provider.generateEmbedding(cleaned);
-    await this.cache.set(cleaned, generated);
+    await this.cache.set(cleaned, generated, keyOpts);
     return generated;
   }
 

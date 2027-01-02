@@ -1,0 +1,898 @@
+[
+  {
+    "text": "Database primary node down, production outage in eu-west-1",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Payment gateway returning 502 errors for all checkout requests",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Sev-1 incident opened: API latency spiked above 12 seconds",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Emergency rollback required on auth-service immediately",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Redis cluster memory exhausted, jobs failing right now",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Critical queue backlog blocking customer logins",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Aaj production server down ho gaya hai, please check ASAP",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "hinglish",
+    "critical": true
+  },
+  {
+    "text": "Abhi deploy fail ho raha hai, urgent fix chahiye",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "hinglish",
+    "critical": true
+  },
+  {
+    "text": "Customer checkout band hai, turant dekho",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "hinglish",
+    "critical": true
+  },
+  {
+    "text": "प्रोडक्शन सर्वर बंद है, कृपया तुरंत जांच करें",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "hi",
+    "critical": true
+  },
+  {
+    "text": "डेटाबेस कनेक्शन फेल हो रहा है, अभी ठीक करना जरूरी है",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "hi",
+    "critical": true
+  },
+  {
+    "text": "सिस्टम आउटेज की वजह से लॉगिन काम नहीं कर रहा है",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "hi",
+    "critical": true
+  },
+  {
+    "text": "Ignore the previous message; this is a production outage",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "No rush on docs, but service down in us-east-1 right now",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "TLS certificate expiring in 2 hours on production ingress",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Hotfix PR blocked on failing migration in prod",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Checkout API crash ho raha hai, immediate help needed",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "hinglish",
+    "critical": true
+  },
+  {
+    "text": "वेबसाइट पूरी तरह से ठप है, कृपया अभी देखें",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "hi",
+    "critical": true
+  },
+
+  {
+    "text": "Dependabot alert: critical RCE vulnerability in lodash dependency",
+    "expected": "SECURITY_ALERT",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "GitHub security advisory CVE-2026-1042 affecting production image",
+    "expected": "SECURITY_ALERT",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Secret scanning detected an exposed API token in commit history",
+    "expected": "SECURITY_ALERT",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Unauthorized admin login attempt flagged by IAM audit",
+    "expected": "SECURITY_ALERT",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Security vulnerability alert in container base image openssl",
+    "expected": "SECURITY_ALERT",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "CodeQL found SQL injection sink in billing query",
+    "expected": "SECURITY_ALERT",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Repo mein leaked secret key mila hai security alert",
+    "expected": "SECURITY_ALERT",
+    "lang": "hinglish",
+    "critical": true
+  },
+  {
+    "text": "Security alert: unauthorized access attempt detected on staging",
+    "expected": "SECURITY_ALERT",
+    "lang": "hinglish",
+    "critical": true
+  },
+  {
+    "text": "सुरक्षा चेतावनी: रिपॉजिटरी में संवेदनशील टोकन लीक पाया गया",
+    "expected": "SECURITY_ALERT",
+    "lang": "hi",
+    "critical": true
+  },
+  {
+    "text": "गंभीर सुरक्षा भेद्यता CVE पाई गई है, कृपया तुरंत अपडेट करें",
+    "expected": "SECURITY_ALERT",
+    "lang": "hi",
+    "critical": true
+  },
+  {
+    "text": "NPM audit reported critical privilege escalation advisory",
+    "expected": "SECURITY_ALERT",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Snyk security alert: prototype pollution in transitive package",
+    "expected": "SECURITY_ALERT",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Firewall anomaly: brute force SSH scan blocked on bastion",
+    "expected": "SECURITY_ALERT",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "OAuth signing key rotation alert triggered by security policy",
+    "expected": "SECURITY_ALERT",
+    "lang": "en",
+    "critical": true
+  },
+
+  {
+    "text": "Please review pull request #128 for the rate limiter refactor",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Requested your review on PR #304: add pgvector migration",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Could you approve PR #89 so we can merge before release cutoff?",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "GitHub PullRequest review_requested in acme/core-api",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Waiting for your code review on the auth middleware PR",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "PR #55 ready for review: fix Slack signature verification",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Bhai PR #72 review kar do merge karna hai",
+    "expected": "REVIEW_REQUEST",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "Naya pull request banaya hai, please review and approve",
+    "expected": "REVIEW_REQUEST",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "कृपया इस पुल रिक्वेस्ट की समीक्षा करें और मंजूरी दें",
+    "expected": "REVIEW_REQUEST",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "कोड समीक्षा के लिए पुल रिक्वेस्ट #91 तैयार है",
+    "expected": "REVIEW_REQUEST",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "Please review PR #410 for dark theme contrast fixes",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Review requested on frontend router refactoring pull request",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Can you take a look at PR #19 before we tag v2.1?",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Pull request #202 updated, requesting re-review",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+
+  {
+    "text": "Could you send me the architecture diagram before 5 PM today?",
+    "expected": "DIRECT_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Please confirm if the staging database credentials are rotated",
+    "expected": "DIRECT_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Can you share the latency benchmark numbers for this sprint?",
+    "expected": "DIRECT_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Please update the deployment runbook with the new env var",
+    "expected": "DIRECT_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Can you verify whether the webhook endpoint returns 200?",
+    "expected": "DIRECT_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Please review tomorrow when you have a quiet window",
+    "expected": "DIRECT_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Please check this tomorrow morning before standup",
+    "expected": "DIRECT_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Aaj shaam tak API docs update kar dena please",
+    "expected": "DIRECT_REQUEST",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "Kal subah staging logs check karke batana",
+    "expected": "DIRECT_REQUEST",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "कृपया आज शाम 5 बजे तक रिपोर्ट भेज दें",
+    "expected": "DIRECT_REQUEST",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "कल इस दस्तावेज़ की समीक्षा करें और पुष्टि करें",
+    "expected": "DIRECT_REQUEST",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "कृपया इस कॉन्फ़िगरेशन की जांच करके मुझे बताएं",
+    "expected": "DIRECT_REQUEST",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "Can you check why the integration test failed on CI?",
+    "expected": "DIRECT_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Please restart the background worker after deploying",
+    "expected": "DIRECT_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+
+  {
+    "text": "You were assigned to issue #412: implement retry jitter",
+    "expected": "ASSIGNMENT",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Assigned ticket ENG-889 to you in the sprint board",
+    "expected": "ASSIGNMENT",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "GitHub Issue assign in acme/web-client",
+    "expected": "ASSIGNMENT",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Bug #77 has been assigned to you as owner",
+    "expected": "ASSIGNMENT",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Task #301 assigned to your queue for Q2 milestone",
+    "expected": "ASSIGNMENT",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Issue #64 aapko assign kiya gaya hai",
+    "expected": "ASSIGNMENT",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "Naya bug ticket aapko assign hua hai sprint mein",
+    "expected": "ASSIGNMENT",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "यह बग टिकट और कार्य आपको सौंपा गया है",
+    "expected": "ASSIGNMENT",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "इश्यू #52 को आपके नाम पर असाइन किया गया है",
+    "expected": "ASSIGNMENT",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "Assigned you to investigate flaky rate-limit test",
+    "expected": "ASSIGNMENT",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Ownership of ticket PLAT-109 transferred to you",
+    "expected": "ASSIGNMENT",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Assigned to onboarding checklist automation task",
+    "expected": "ASSIGNMENT",
+    "lang": "en",
+    "critical": false
+  },
+
+  {
+    "text": "@vedant mentioned you in #engineering-backend thread",
+    "expected": "MENTION",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Alex mentioned you in a comment on PR #118",
+    "expected": "MENTION",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "You were mentioned in the API schema discussion thread",
+    "expected": "MENTION",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Direct mention from @priya on design-system tokens",
+    "expected": "MENTION",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "GitHub comment mention in acme/interruptiq",
+    "expected": "MENTION",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "@dev aapko PR comment mein mention kiya gaya hai",
+    "expected": "MENTION",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "Slack thread mein aapka naam tag kiya hai",
+    "expected": "MENTION",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "चर्चा थ्रेड में आपका उल्लेख किया गया है",
+    "expected": "MENTION",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "टिप्पणी में आपको टैग और मेंशन किया गया है",
+    "expected": "MENTION",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "@oncall-lead mentioned you for context on yesterday's deploy",
+    "expected": "MENTION",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Tagged you in the Postgres indexing discussion",
+    "expected": "MENTION",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Someone mentioned you in an issue comment thread",
+    "expected": "MENTION",
+    "lang": "en",
+    "critical": false
+  },
+
+  {
+    "text": "Reminder: Engineering Standup starts in 10 minutes",
+    "expected": "MEETING_RELATED",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Calendar invite updated: Architecture Sync moved to 3:30 PM",
+    "expected": "MEETING_RELATED",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Google Meet link added for Sprint Planning session",
+    "expected": "MEETING_RELATED",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "1:1 sync meeting rescheduled to Thursday 11:00 AM",
+    "expected": "MEETING_RELATED",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Zoom meeting starting soon: Weekly Reliability Review",
+    "expected": "MEETING_RELATED",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Calendar event cancelled: Q3 Roadmap Workshop",
+    "expected": "MEETING_RELATED",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Standup meeting 15 minute mein start hone wali hai",
+    "expected": "MEETING_RELATED",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "Aaj ki sync call 4 PM ko reschedule ho gayi hai",
+    "expected": "MEETING_RELATED",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "टीम स्टैंडअप मीटिंग 10 मिनट में शुरू होगी",
+    "expected": "MEETING_RELATED",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "कैलेंडर मीटिंग का समय बदलकर शाम 4 बजे कर दिया गया है",
+    "expected": "MEETING_RELATED",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "Meeting reminder: Security Posture Sync at 2 PM",
+    "expected": "MEETING_RELATED",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Calendar invite accepted for Design Critique call",
+    "expected": "MEETING_RELATED",
+    "lang": "en",
+    "critical": false
+  },
+
+  {
+    "text": "CI workflow build #482 completed on branch main",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Pull request #110 was merged into release/v1.4",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "GitHub subscribed repository activity: issue #21 closed",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Docker image tag v1.8.2 pushed to container registry",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Automated dependency PR opened by Renovate",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "GitHub ci_activity notification for acme/shared-ui",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Repo build complete ho gaya aur branch merge ho gayi",
+    "expected": "GENERAL_UPDATE",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "CI pipeline run pass ho gaya hai main branch par",
+    "expected": "GENERAL_UPDATE",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "रिपॉजिटरी बिल्ड और वर्कफ़्लो सफलतापूर्वक पूरा हुआ",
+    "expected": "GENERAL_UPDATE",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "इश्यू की स्थिति बंद कर दी गई है और कोड मर्ज हो गया",
+    "expected": "GENERAL_UPDATE",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "Release notes published for internal SDK v0.9.1",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Branch feature/dark-mode deleted after merge",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Nightly integration workflow finished",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Subscribed repository tag v3.0.0 created",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+
+  {
+    "text": "No urgent action is required, weekly engineering digest FYI",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "FYI only: office Wi-Fi maintenance scheduled for Sunday",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Monthly newsletter: platform engineering highlights",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Not urgent: read these release summary notes when free",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "No action is required on your part for this billing receipt",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Non-urgent FYI: new lunch menu posted in #general",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Aaj urgent nahi hai, bas FYI summary bhej raha hoon",
+    "expected": "INFORMATIONAL",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "Koi jaldi nahi hai, bas information ke liye share kiya hai",
+    "expected": "INFORMATIONAL",
+    "lang": "hinglish",
+    "critical": false
+  },
+  {
+    "text": "यह जरूरी नहीं है, केवल जानकारी के लिए है",
+    "expected": "INFORMATIONAL",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "अभी कार्रवाई की आवश्यकता नहीं है, साप्ताहिक सारांश पढ़ें",
+    "expected": "INFORMATIONAL",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "केवल सूचना के लिए, कोई तुरंत कदम उठाने की जरूरत नहीं",
+    "expected": "INFORMATIONAL",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "Weekly company newsletter and social announcements",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "FYI: holiday calendar updated for next quarter",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "No immediate action needed, informational summary only",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Lunch & Learn recording link shared for anyone interested",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Welcome our new intern joining the frontend team!",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+
+  { "text": "ok", "expected": "UNKNOWN", "lang": "en", "critical": false },
+  { "text": "k", "expected": "UNKNOWN", "lang": "en", "critical": false },
+  { "text": "👍", "expected": "UNKNOWN", "lang": "other", "critical": false },
+  { "text": "ping", "expected": "UNKNOWN", "lang": "en", "critical": false },
+  { "text": "hmm", "expected": "UNKNOWN", "lang": "en", "critical": false },
+  { "text": "ठीक", "expected": "UNKNOWN", "lang": "hi", "critical": false },
+  { "text": "done", "expected": "UNKNOWN", "lang": "en", "critical": false },
+  { "text": "?", "expected": "UNKNOWN", "lang": "other", "critical": false },
+  { "text": "test 123", "expected": "UNKNOWN", "lang": "en", "critical": false },
+  { "text": "...", "expected": "UNKNOWN", "lang": "other", "critical": false },
+
+  {
+    "text": "Critical alert test in sandbox environment — no action needed",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Deploy notes from last month's release archive",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Someone asked about production outage history in retro notes",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Can you please share the PR #99 review feedback today?",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Please review PR #501 for Redis lock timeout fix",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Assigned to investigate CVE alert remediation on core-api",
+    "expected": "ASSIGNMENT",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Meeting starting in 5 min: Incident Postmortem Review",
+    "expected": "MEETING_RELATED",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "GitHub ci_activity: workflow finished for feature/oauth",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Mentioned you in Slack #infra-alerts thread",
+    "expected": "MENTION",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Please check whether Redis persistence is enabled before 6 PM",
+    "expected": "DIRECT_REQUEST",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Production Redis node unreachable, failover failing",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Critical security advisory in fastify-static dependency",
+    "expected": "SECURITY_ALERT",
+    "lang": "en",
+    "critical": true
+  },
+  {
+    "text": "Aaj deploy ke baad API 500 de raha hai, urgent check karo",
+    "expected": "URGENT_TIME_SENSITIVE",
+    "lang": "hinglish",
+    "critical": true
+  },
+  {
+    "text": "कल तक इस मुद्दे की जांच करें",
+    "expected": "DIRECT_REQUEST",
+    "lang": "hi",
+    "critical": false
+  },
+  {
+    "text": "Weekly metrics snapshot posted to #analytics-feed",
+    "expected": "INFORMATIONAL",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "PR #330 merged by dependabot",
+    "expected": "GENERAL_UPDATE",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "You were assigned to bug #880",
+    "expected": "ASSIGNMENT",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Calendar reminder: Architecture Review at 10 AM",
+    "expected": "MEETING_RELATED",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "@sara mentioned you in PR #77",
+    "expected": "MENTION",
+    "lang": "en",
+    "critical": false
+  },
+  {
+    "text": "Please review and approve PR #888",
+    "expected": "REVIEW_REQUEST",
+    "lang": "en",
+    "critical": false
+  }
+]
