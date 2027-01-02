@@ -183,13 +183,27 @@ export function PublicIntegrationsPage() {
             milestone.
           </p>
         </Card>
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Gmail (Metadata)</h2>
+            <Badge variant="success">Implemented</Badge>
+          </div>
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+            Uses OAuth 2.0 + PKCE with the read-only `gmail.metadata` scope and History API
+            incremental synchronization.
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Limitation: Only sender, subject, timestamp, labels, and thread ID are inspected;
+            message bodies and attachments are never accessed.
+          </p>
+        </Card>
       </div>
 
       <Card className="space-y-2">
         <h2 className="text-sm font-semibold">Planned Future Integrations</h2>
         <p className="text-xs text-[var(--text-secondary)]">
-          Gmail, Linear, VS Code, and repository-scoped GitHub App webhooks have typed extension
-          points documented and will be implemented in upcoming phases.
+          Linear, VS Code, and repository-scoped GitHub App webhooks have typed extension points
+          documented and will be implemented in upcoming phases.
         </p>
       </Card>
     </div>

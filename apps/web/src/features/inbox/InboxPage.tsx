@@ -140,8 +140,9 @@ export function InboxPage() {
         <div>
           <h2 className="text-base font-semibold">Unified Inbox &amp; Developer Queue</h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Normalized Slack and GitHub metadata with read-only policy recommendations. Raw message
-            text and private repository code are never retained.
+            Normalized Slack, GitHub, and Gmail metadata with read-only policy recommendations. Raw
+            message and email bodies are never retained. text and private repository code are never
+            retained.
           </p>
         </div>
         <div className="inline-flex rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1">
@@ -230,6 +231,7 @@ export function InboxPage() {
               <option value="">All sources</option>
               <option value="GitHub">GitHub</option>
               <option value="Slack">Slack</option>
+              <option value="Gmail">Gmail</option>
               <option value="Manual">Manual</option>
             </Select>
           )}
@@ -581,7 +583,11 @@ export function InboxPage() {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs text-[var(--accent-primary)] hover:underline"
                   >
-                    {selected.source === 'GitHub' ? 'Open on GitHub' : 'Open in Slack'}{' '}
+                    {selected.source === 'GitHub'
+                      ? 'Open on GitHub'
+                      : selected.source === 'Gmail'
+                        ? 'Open in Gmail'
+                        : 'Open in Slack'}{' '}
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 )}

@@ -179,6 +179,16 @@ export interface InterruptionRecord {
     lastReadAt?: string | null;
     updatedAt: string;
   };
+  gmailMetadata?: {
+    messageId: string;
+    threadId: string;
+    subject: string;
+    labelIds: string[];
+    isImportant: boolean;
+    isUnread: boolean;
+    isPrimary: boolean;
+    internalDate: string;
+  };
 }
 
 export interface ShadowDecision {

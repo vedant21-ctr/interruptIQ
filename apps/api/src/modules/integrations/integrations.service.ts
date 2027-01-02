@@ -13,6 +13,7 @@ import {
 } from './integration.interface';
 import { IntegrationsRepository } from './integrations.repository';
 import { GoogleCalendarAdapter } from './google/google.adapter';
+import { GmailAdapter } from './gmail/gmail.adapter';
 import { SlackAdapter } from './slack/slack.adapter';
 import { GitHubAdapter, GitHubNormalizedSyncResult } from './github/github.adapter';
 import { normalizeSlackMessage } from './slack/slack.normalizer';
@@ -35,15 +36,22 @@ export class IntegrationsService {
   private slackAdapter: SlackAdapter;
   private googleAdapter: GoogleCalendarAdapter;
   private githubAdapter: GitHubAdapter;
+  private gmailAdapter: GmailAdapter;
 
   constructor(
     repository: IntegrationsRepository,
-    adapters?: { slack?: SlackAdapter; google?: GoogleCalendarAdapter; github?: GitHubAdapter }
+    adapters?: {
+      slack?: SlackAdapter;
+      google?: GoogleCalendarAdapter;
+      github?: GitHubAdapter;
+      gmail?: GmailAdapter;
+    }
   ) {
     this.repository = repository;
     this.slackAdapter = adapters?.slack ?? new SlackAdapter();
     this.googleAdapter = adapters?.google ?? new GoogleCalendarAdapter();
     this.githubAdapter = adapters?.github ?? new GitHubAdapter();
+    this.gmailAdapter = adapters?.gmail ?? new GmailAdapter();
   }
 
   private getConfigMap(): Record<
@@ -62,6 +70,10 @@ export class IntegrationsService {
       github: {
         configured: this.githubAdapter.isConfigured(),
         setupInstructions: this.githubAdapter.getSetupInstructions(),
+      },
+      gmail: {
+        configured: this.gmailAdapter.isConfigured(),
+        setupInstructions: this.gmailAdapter.getSetupInstructions(),
       },
     };
   }
@@ -124,6 +136,9 @@ export class IntegrationsService {
     if (provider === 'google') {
       return this.googleAdapter.getAuthorizationUrl(userId, state, codeChallenge);
     }
+    if (provider === 'gmail') {
+      return this.gmailAdapter.getAuthorizationUrl(userId, state, codeChallenge);
+    }
     throw new BadRequestError(`Unsupported integration provider: ${provider}`);
   }
 
@@ -139,6 +154,8 @@ export class IntegrationsService {
       tokens = await this.slackAdapter.exchangeAuthorizationCode(code, redirectUri, codeVerifier);
     } else if (provider === 'google') {
       tokens = await this.googleAdapter.exchangeAuthorizationCode(code, redirectUri, codeVerifier);
+    } else if (provider === 'gmail') {
+      tokens = await this.gmailAdapter.exchangeAuthorizationCode(code, redirectUri, codeVerifier);
     } else {
       throw new BadRequestError(`Unsupported integration provider: ${provider}`);
     }
@@ -215,6 +232,8 @@ export class IntegrationsService {
         await this.slackAdapter.revokeConnection(existing.accessToken);
       } else if (provider === 'google' && existing.accessToken) {
         await this.googleAdapter.revokeConnection(existing.accessToken);
+      } else if (provider === 'gmail' && existing.accessToken) {
+        await this.gmailAdapter.revokeConnection(existing.accessToken);
       } else if (provider === 'github' && existing.accessToken) {
         await this.githubAdapter.revokeConnection();
       }
@@ -248,7 +267,9 @@ export class IntegrationsService {
         const refreshed =
           provider === 'slack'
             ? await this.slackAdapter.refreshAccessToken(refreshToken)
-            : await this.googleAdapter.refreshAccessToken(refreshToken);
+            : provider === 'gmail'
+              ? await this.gmailAdapter.refreshAccessToken(refreshToken)
+              : await this.googleAdapter.refreshAccessToken(refreshToken);
 
         const newExpiresAt = refreshed.expiresIn
           ? new Date(Date.now() + refreshed.expiresIn * 1000)
@@ -344,9 +365,13 @@ export class IntegrationsService {
             ? mode === 'historical'
               ? 'github.initial_sync'
               : 'github.incremental_sync'
-            : mode === 'historical'
-              ? 'google.initial_sync'
-              : 'google.incremental_sync';
+            : provider === 'gmail'
+              ? mode === 'historical'
+                ? 'gmail.initial_sync'
+                : 'gmail.incremental_sync'
+              : mode === 'historical'
+                ? 'google.initial_sync'
+                : 'google.incremental_sync';
       const bucket = Math.floor(Date.now() / 5000);
       const jobId = `sync_${provider}_${userId}_${mode}_${bucket}`;
       await enqueueIntegrationJob({ type: jobType, userId, provider } as any, jobId);
@@ -422,6 +447,29 @@ export class IntegrationsService {
         } else {
           actualMode = 'historical';
           syncResult = await this.githubAdapter.fetchHistoricalData(userId, tokens, { start, end });
+        }
+      } else if (provider === 'gmail') {
+        if (requestedMode === 'incremental' && connection.syncCursor) {
+          try {
+            syncResult = await this.gmailAdapter.fetchIncrementalData(
+              userId,
+              tokens,
+              connection.syncCursor
+            );
+          } catch (err) {
+            if (err instanceof ProviderIntegrationError && err.code === 'INVALID_SYNC_TOKEN') {
+              actualMode = 'historical';
+              syncResult = await this.gmailAdapter.fetchHistoricalData(userId, tokens, {
+                start,
+                end,
+              });
+            } else {
+              throw err;
+            }
+          }
+        } else {
+          actualMode = 'historical';
+          syncResult = await this.gmailAdapter.fetchHistoricalData(userId, tokens, { start, end });
         }
       } else if (requestedMode === 'incremental' && connection.syncCursor) {
         try {

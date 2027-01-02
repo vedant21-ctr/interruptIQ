@@ -97,6 +97,9 @@ export class AiIntelligenceService {
     if (meta.github?.repositoryFullName) {
       return `github:${meta.github.repositoryFullName}`;
     }
+    if (meta.gmail?.threadId) {
+      return `gmail:thread:${meta.gmail.threadId}`;
+    }
     if (meta.channelId) {
       return `${event.source.toLowerCase()}:${meta.channelId}`;
     }

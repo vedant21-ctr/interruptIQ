@@ -115,12 +115,6 @@ export interface FutureIntegrationAdapterRegistryEntry {
 
 export const FUTURE_INTEGRATION_EXTENSION_POINTS: FutureIntegrationAdapterRegistryEntry[] = [
   {
-    providerId: 'gmail',
-    displayName: 'Gmail',
-    implemented: false,
-    plannedCapabilities: ['oauth', 'historical_sync', 'incremental_sync'],
-  },
-  {
     providerId: 'linear',
     displayName: 'Linear',
     implemented: false,

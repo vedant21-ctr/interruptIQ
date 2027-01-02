@@ -9,6 +9,7 @@ import {
   GitBranch,
   KeyRound,
   Link2,
+  Mail,
   MessageSquare,
   Pause,
   Play,
@@ -227,8 +228,9 @@ export function IntegrationsPage() {
               Provider Integrations
             </h2>
             <p className="text-xs text-zinc-400 mt-1">
-              Connect authorized Slack workspaces, Google Calendars, and GitHub notifications. Raw
-              Slack message bodies, calendar titles, and private repository code are never retained.
+              Connect authorized Slack workspaces, Google Calendars, GitHub notifications, and Gmail
+              metadata. Raw Slack message bodies, email bodies, calendar titles, and private
+              repository code are never retained.
             </p>
           </div>
           <button
@@ -284,6 +286,8 @@ export function IntegrationsPage() {
                           <MessageSquare className="w-5 h-5 text-violet-400" />
                         ) : conn.provider === 'github' ? (
                           <GitBranch className="w-5 h-5 text-sky-400" />
+                        ) : conn.provider === 'gmail' ? (
+                          <Mail className="w-5 h-5 text-rose-400" />
                         ) : (
                           <Calendar className="w-5 h-5 text-emerald-400" />
                         )}
@@ -294,7 +298,9 @@ export function IntegrationsPage() {
                             ? 'Slack'
                             : conn.provider === 'github'
                               ? 'GitHub Notifications'
-                              : 'Google Calendar'}
+                              : conn.provider === 'gmail'
+                                ? 'Gmail'
+                                : 'Google Calendar'}
                         </h3>
                         <p className="text-[11px] text-zinc-400">
                           {conn.accountLabel ||
@@ -340,6 +346,13 @@ export function IntegrationsPage() {
                             : 'No scopes granted')}
                       </span>
                     </div>
+                    {conn.provider === 'gmail' && (
+                      <div className="col-span-2 text-[11px] text-zinc-400">
+                        Uses read-only <code className="text-zinc-300">gmail.metadata</code> scope
+                        (sender, subject, timestamp, labels, thread ID). Email bodies and
+                        attachments are never fetched.
+                      </div>
+                    )}
                     {conn.provider === 'github' && (
                       <div className="col-span-2 flex flex-wrap gap-3 text-[11px] text-zinc-400">
                         {typeof conn.syncState?.pollIntervalSeconds === 'number' && (

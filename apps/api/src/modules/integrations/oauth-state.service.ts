@@ -9,7 +9,7 @@ export const OAUTH_STATE_COOKIE_NAME = 'iiq_oauth_state';
 export interface OAuthStateRecord {
   userId: string;
   sessionId: string;
-  provider: 'slack' | 'google';
+  provider: 'slack' | 'google' | 'gmail';
   codeVerifier: string;
   redirectUrl: string;
   createdAt: number;
@@ -76,7 +76,7 @@ const consumptionLocks = new Map<string, Promise<OAuthStateRecord>>();
 export async function createOAuthState(params: {
   userId: string;
   sessionId: string;
-  provider: 'slack' | 'google';
+  provider: 'slack' | 'google' | 'gmail';
   redirectUrl?: string;
 }): Promise<{ state: string; codeChallenge: string; bindingCookieValue: string }> {
   const state = crypto.randomBytes(32).toString('base64url');
@@ -104,7 +104,7 @@ export async function createOAuthState(params: {
 
 export async function consumeOAuthState(params: {
   state: string;
-  provider: 'slack' | 'google';
+  provider: 'slack' | 'google' | 'gmail';
   bindingCookie?: string;
 }): Promise<OAuthStateRecord> {
   const { state, provider, bindingCookie } = params;

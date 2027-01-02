@@ -198,7 +198,7 @@ export function HomePage() {
         <div className="space-y-2 max-w-xl">
           <h2 className="text-2xl font-semibold tracking-tight">Authorized Integrations</h2>
           <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
-            Slack, Google Calendar, and GitHub Notifications are implemented with AES-256-GCM
+            Slack, Google Calendar, GitHub Notifications, and Gmail are implemented with AES-256-GCM
             encrypted credentials. Additional developer tools are planned.
           </p>
         </div>
@@ -246,7 +246,7 @@ export function HomePage() {
           </Card>
         </div>
         <div className="text-xs text-[var(--text-muted)]">
-          Planned future adapters: Gmail, Linear, VS Code.
+          Planned future adapters: Linear, VS Code.
         </div>
       </section>
 

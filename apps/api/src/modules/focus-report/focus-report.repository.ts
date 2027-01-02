@@ -42,7 +42,7 @@ export class FocusReportRepository {
     return this.prisma.event.findMany({
       where: {
         userId,
-        source: { in: ['Slack', 'GitHub'] },
+        source: { in: ['Slack', 'GitHub', 'Gmail'] },
         timestamp: {
           gte: startAt,
           lte: endAt,
