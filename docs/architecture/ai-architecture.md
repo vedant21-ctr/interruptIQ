@@ -34,5 +34,7 @@ Evaluated on 156 synthetic examples strictly separate from prototype anchors (no
 - **Performance:** `coldStartMs = 3400 ms`, `avgWarmLatencyMs = 11.6 ms`, `rssMb = 292 MB`.
 - **Overall Exact Accuracy:** `69.9%` (`0.699`), **Abstention (`UNKNOWN`) Rate:** `5.1%` (`8/156`).
 - **Critical False Negatives (35 critical items):** AI = **`4/35`** vs. Deterministic keyword baseline = **`19/35`**.
+  - _Exact Definition:_ `criticalTotal` counts benchmark examples labeled `critical: true` (production outages and critical security alerts). `aiCriticalFalseNegatives` counts how many of those critical examples were predicted with `urgency: 'low'` or `urgency: 'unknown'`.
+  - _Exact Definition:_ `criticalTotal` counts benchmark examples labeled `critical: true` (production outages and critical security alerts). `aiCriticalFalseNegatives` counts how many of those critical examples were predicted with `urgency: 'low'` or `urgency: 'unknown'`.
 - **By Language:** English (`108`): `0.704` | Hindi (`24`): `0.833` | Hinglish (`21`): `0.524` | Other/short (`3`): `0.667`.
 - **Per-Category F1:** `SECURITY_ALERT` (`0.848`), `MEETING_RELATED` (`0.813`), `INFORMATIONAL` (`0.788`), `GENERAL_UPDATE` (`0.743`), `MENTION` (`0.710`), `ASSIGNMENT` (`0.695`), `REVIEW_REQUEST` (`0.666`), `DIRECT_REQUEST` (`0.588`), `URGENT_TIME_SENSITIVE` (`0.558`), `UNKNOWN` (`0.556`).

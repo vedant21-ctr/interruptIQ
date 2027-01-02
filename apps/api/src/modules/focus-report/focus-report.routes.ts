@@ -46,6 +46,12 @@ const CalibrationQuerySchema = z.object({
   minSamples: z.coerce.number().optional(),
 });
 
+const NlPolicyPreviewSchema = z.object({
+  instruction: z.string().min(1).max(600),
+  startAt: z.string().optional(),
+  endAt: z.string().optional(),
+});
+
 const BreakPeriodSchema = z.object({
   start: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/),
   end: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/),
@@ -185,6 +191,37 @@ export async function focusReportRoutes(fastify: FastifyInstance) {
     return reply.status(200).send({
       success: true,
       analysis,
+    });
+  });
+
+  // POST /api/v1/focus-report/nl-policy/preview - Parse, validate, and simulate NL policy (read-only)
+  fastify.post('/nl-policy/preview', { preHandler: [authenticate] }, async (request, reply) => {
+    const parsed = NlPolicyPreviewSchema.safeParse(request.body || {});
+    if (!parsed.success) {
+      throw new BadRequestError('Invalid natural-language policy payload', parsed.error.format());
+    }
+
+    const preview = await service.previewNaturalLanguagePolicy(
+      request.user.id,
+      parsed.data.instruction,
+      {
+        startAt: parsed.data.startAt,
+        endAt: parsed.data.endAt,
+      }
+    );
+
+    return reply.status(200).send({
+      success: true,
+      ...preview,
+    });
+  });
+
+  // GET /api/v1/focus-report/recommendations - Generate data-backed policy recommendations
+  fastify.get('/recommendations', { preHandler: [authenticate] }, async (request, reply) => {
+    const result = await service.generateRecommendations(request.user.id);
+    return reply.status(200).send({
+      success: true,
+      ...result,
     });
   });
 }

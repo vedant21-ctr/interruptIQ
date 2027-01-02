@@ -7,6 +7,15 @@ export class FocusReportRepository {
     this.prisma = prisma;
   }
 
+  async getPrivacyPreferences(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { privacyPreferences: true, deletedAt: true },
+    });
+    if (!user || user.deletedAt) return { analysisPaused: true };
+    return (user.privacyPreferences as Record<string, unknown> | null) ?? {};
+  }
+
   async getCalendarBlocks(userId: string, startAt: Date, endAt: Date) {
     return this.prisma.calendarBlock.findMany({
       where: {
@@ -33,7 +42,7 @@ export class FocusReportRepository {
     return this.prisma.event.findMany({
       where: {
         userId,
-        source: 'Slack',
+        source: { in: ['Slack', 'GitHub'] },
         timestamp: {
           gte: startAt,
           lte: endAt,

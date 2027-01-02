@@ -113,16 +113,37 @@ export class EmbeddingGenerator implements EmbeddingProvider {
         `Embedding inference queue full (${this.maxQueueSize} waiting).`
       );
     }
-    await new Promise<void>((resolve) => {
-      this.waitQueue.push(resolve);
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const waiter = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(waitTimer);
+        resolve();
+      };
+      const waitTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        const idx = this.waitQueue.indexOf(waiter);
+        if (idx >= 0) this.waitQueue.splice(idx, 1);
+        reject(
+          new EmbeddingUnavailableError(
+            `Embedding queue wait timed out after ${this.inferenceTimeoutMs}ms`
+          )
+        );
+      }, this.inferenceTimeoutMs);
+      this.waitQueue.push(waiter);
     });
-    this.activeCount += 1;
   }
 
   private releaseSlot(): void {
-    this.activeCount = Math.max(0, this.activeCount - 1);
     const next = this.waitQueue.shift();
-    if (next) next();
+    if (next) {
+      // Hand the active slot directly to the next waiter without a microtask gap
+      next();
+      return;
+    }
+    this.activeCount = Math.max(0, this.activeCount - 1);
   }
 
   async generateEmbedding(text: string): Promise<number[]> {

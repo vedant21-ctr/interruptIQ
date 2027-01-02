@@ -186,6 +186,43 @@ export class AiIntelligenceService {
         return existingEvent.clusterId;
       }
 
+      // If event was previously clustered under an older model version, detach and reconcile the old cluster
+      if (existingEvent.clusterId && existingEvent.embeddingVersion !== embeddingVersion) {
+        const oldClusterId = existingEvent.clusterId;
+        await tx.event.updateMany({
+          where: { id: existingEvent.id, userId: event.userId },
+          data: { clusterId: null },
+        });
+        const remainingOld = await tx.event.findMany({
+          where: { clusterId: oldClusterId, userId: event.userId },
+          select: { embedding: true },
+        });
+        if (remainingOld.length === 0) {
+          await tx.notificationCluster.deleteMany({
+            where: { id: oldClusterId, userId: event.userId },
+          });
+        } else {
+          const validVecs = remainingOld
+            .map((m) => m.embedding)
+            .filter((vec) => Array.isArray(vec) && vec.length > 0);
+          let centroidUpdate: { centroid?: number[] } = {};
+          if (validVecs.length > 0) {
+            const dims = validVecs[0].length;
+            const sum = new Array<number>(dims).fill(0);
+            for (const vec of validVecs) {
+              if (vec.length !== dims) continue;
+              for (let i = 0; i < dims; i++) sum[i] += vec[i];
+            }
+            const norm = Math.sqrt(sum.reduce((acc, v) => acc + v * v, 0)) || 1;
+            centroidUpdate = { centroid: sum.map((v) => v / norm) };
+          }
+          await tx.notificationCluster.updateMany({
+            where: { id: oldClusterId, userId: event.userId },
+            data: { memberCount: remainingOld.length, ...centroidUpdate },
+          });
+        }
+      }
+
       let resolvedClusterId: string | null = null;
       if (embedding && embedding.length > 0) {
         const recentClusters = await tx.notificationCluster.findMany({

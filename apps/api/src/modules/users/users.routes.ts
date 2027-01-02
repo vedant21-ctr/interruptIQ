@@ -290,11 +290,23 @@ export async function usersRoutes(fastify: FastifyInstance) {
       await cacheService.set(`session:revoked:${s.id}`, true, 12 * 3600).catch(() => {});
     }
 
-    if (cacheService.getRedisClient()) {
+    const redis = cacheService.getRedisClient();
+    if (redis) {
       const queue = getIntegrationQueue();
       for (const provider of ['slack', 'google', 'github']) {
         await queue.removeJobScheduler(`periodic_${provider}_${userId}`).catch(() => {});
       }
+      // Purge private user-scoped embedding cache entries
+      let cursor = '0';
+      do {
+        const [nextCursor, keys] = await redis
+          .scan(cursor, 'MATCH', `embedding:v3:*:user:${userId}:*`, 'COUNT', 100)
+          .catch(() => ['0', []] as [string, string[]]);
+        cursor = nextCursor;
+        if (keys.length > 0) {
+          await redis.del(...keys).catch(() => {});
+        }
+      } while (cursor !== '0');
     }
 
     reply.header(

@@ -1,6 +1,7 @@
 import {
   CalibrationAnalysis,
   comparePolicies,
+  compileNaturalLanguagePolicy,
   DecisionReview,
   DerivedCalendarBlock,
   evaluateShadowPolicy,
@@ -767,5 +768,191 @@ export class FocusReportService {
         ? { minCalibrationSamples: options.minCalibrationSamples }
         : undefined,
     });
+  }
+
+  async previewNaturalLanguagePolicy(
+    userId: string,
+    instruction: string,
+    options?: { startAt?: string; endAt?: string }
+  ) {
+    const { startAtIso, endAtIso, startAtDate, endAtDate } = validateDateRange(
+      options?.startAt,
+      options?.endAt
+    );
+
+    const { preferences: currentPrefs } = await this.getAttentionPreferences(userId);
+    const compilation = compileNaturalLanguagePolicy(instruction, currentPrefs);
+
+    const { calendarBlocks, interruptions, reviews } = await this.loadInputsForPeriod(
+      userId,
+      startAtDate,
+      endAtDate
+    );
+
+    const summarizeReport = (prefs: UserAttentionPreferences) => {
+      const cfg = buildUserSettings(userId, prefs);
+      const report = runReplaySimulator(calendarBlocks, interruptions, reviews, cfg, {
+        periodStart: startAtIso,
+        periodEnd: endAtIso,
+      });
+      const outcomes = report.metrics.outcomeBreakdown.value;
+      const safetyOverridesCount = report.sampledReviewQueue
+        .concat(report.immediateSampleQueue || [])
+        .filter((item) => item.decision.reasonCode.startsWith('NEVER_SUPPRESS_')).length;
+
+      return {
+        preset: prefs.defaultPolicyPreset,
+        maximumDelayMinutes: prefs.maximumDelayMinutes,
+        eligibleWorkingMinutes: report.metrics.eligibleWorkingMinutes.value,
+        immediateNotifications: outcomes.DELIVER || 0,
+        deferredNotifications:
+          (outcomes.DELAY_TO_MEETING_END || 0) + (outcomes.DELAY_TO_BOUNDARY || 0),
+        batchedNotifications: outcomes.BATCH || 0,
+        maxSimulatedDelayMinutes: report.metrics.maxDelayMinutes.value,
+        safetyOverridesCount,
+      };
+    };
+
+    const currentSummary = summarizeReport(currentPrefs);
+    const proposedPrefs: UserAttentionPreferences =
+      compilation.status === 'ready'
+        ? { ...currentPrefs, ...compilation.proposedPatch }
+        : currentPrefs;
+    const proposedSummary = summarizeReport(proposedPrefs);
+
+    return {
+      compilation,
+      simulation: {
+        periodStart: startAtIso,
+        periodEnd: endAtIso,
+        totalObservedEvents: interruptions.length,
+        hasSufficientData: interruptions.length > 0,
+        current: currentSummary,
+        proposed: proposedSummary,
+      },
+    };
+  }
+
+  async generateRecommendations(userId: string, options?: { startAt?: string; endAt?: string }) {
+    const privacy = (await this.repository.getPrivacyPreferences?.(userId)) || {};
+    if (privacy.analysisPaused === true) {
+      return {
+        status: 'paused' as const,
+        totalEvents: 0,
+        recommendations: [],
+      };
+    }
+
+    const { startAtDate, endAtDate } = validateDateRange(options?.startAt, options?.endAt);
+    const { preferences } = await this.getAttentionPreferences(userId);
+    const { calendarBlocks, interruptions, reviews, config } = await this.loadInputsForPeriod(
+      userId,
+      startAtDate,
+      endAtDate
+    );
+
+    if (interruptions.length < 3) {
+      return {
+        status: 'insufficient_data' as const,
+        totalEvents: interruptions.length,
+        recommendations: [],
+      };
+    }
+
+    const recommendations: Array<{
+      id: string;
+      title: string;
+      why: string;
+      evidence: string;
+      proposedPatch: Partial<UserAttentionPreferences>;
+      instruction: string;
+    }> = [];
+
+    // 1. Repeated low-priority GitHub activity batching
+    const lowPriorityGithub = interruptions.filter(
+      (i) =>
+        i.source === 'github' &&
+        (i.githubMetadata?.reason === 'subscribed' || i.githubMetadata?.reason === 'ci_activity')
+    );
+    if (lowPriorityGithub.length >= 3 && !preferences.batchGeneralGithubActivity) {
+      recommendations.push({
+        id: 'rec-batch-github-general',
+        title: 'Batch repeated low-priority GitHub notifications',
+        why: 'General subscribed and CI activity notifications arrived repeatedly and can be batched into focus boundaries without delaying urgent alerts.',
+        evidence: `${lowPriorityGithub.length} observed subscribed/ci_activity GitHub events in the past 14 days.`,
+        proposedPatch: { batchGeneralGithubActivity: true },
+        instruction: 'Batch general GitHub notifications',
+      });
+    }
+
+    // 2. Suggest prioritizing a frequent high-signal repository
+    const repoCounts = new Map<string, number>();
+    for (const item of interruptions) {
+      const repo = item.githubMetadata?.repositoryFullName;
+      if (
+        repo &&
+        (item.githubMetadata?.reason === 'review_requested' ||
+          item.githubMetadata?.reason === 'mention' ||
+          item.githubMetadata?.reason === 'assign')
+      ) {
+        repoCounts.set(repo, (repoCounts.get(repo) || 0) + 1);
+      }
+    }
+    for (const [repo, count] of repoCounts.entries()) {
+      if (count >= 3 && !(preferences.priorityRepositories || []).includes(repo)) {
+        recommendations.push({
+          id: `rec-priority-repo-${repo}`,
+          title: `Prioritize notifications from ${repo}`,
+          why: `You received frequent direct mentions, assignments, or review requests from ${repo}.`,
+          evidence: `${count} direct GitHub developer events from ${repo} in the past 14 days.`,
+          proposedPatch: {
+            priorityRepositories: Array.from(
+              new Set([...(preferences.priorityRepositories || []), repo])
+            ),
+          },
+          instruction: `Prioritize notifications from ${repo}`,
+        });
+        break;
+      }
+    }
+
+    // 3. Harmful delay calibration -> suggest tighter maximumDelayMinutes
+    const harmfulReviews = reviews.filter((r) => isHarmfulVerdict(r.verdict));
+    if (harmfulReviews.length >= 1 && preferences.maximumDelayMinutes > 30) {
+      recommendations.push({
+        id: 'rec-reduce-max-delay',
+        title: 'Reduce maximum notification delay to 30 minutes',
+        why: 'Your recent decision reviews flagged delayed notifications that needed faster attention.',
+        evidence: `${harmfulReviews.length} review${harmfulReviews.length === 1 ? '' : 's'} marked as harmful delay while maximumDelayMinutes is ${preferences.maximumDelayMinutes}m.`,
+        proposedPatch: { maximumDelayMinutes: 30 },
+        instruction: 'Limit notification delays to 30 minutes',
+      });
+    }
+
+    // 4. Focus-block interruption pattern -> suggest Deep Focus preset
+    const focusInterruptions = interruptions.filter((i) => {
+      const state = inferFocusState(calendarBlocks, null, i.receivedAt, config);
+      return state === 'focus_block' || state === 'quiet_window';
+    });
+    if (
+      focusInterruptions.length >= 3 &&
+      preferences.defaultPolicyPreset === 'RESPONSIVE' &&
+      harmfulReviews.length === 0
+    ) {
+      recommendations.push({
+        id: 'rec-deep-focus-preset',
+        title: 'Switch to Balanced or Deep Focus preset during quiet blocks',
+        why: 'Multiple notifications arrived during focus/quiet windows while using the RESPONSIVE preset.',
+        evidence: `${focusInterruptions.length} observed interruptions arrived during focus_block or quiet_window periods.`,
+        proposedPatch: { defaultPolicyPreset: 'DEEP_FOCUS' },
+        instruction: 'Use Deep Focus mode during working hours',
+      });
+    }
+
+    return {
+      status: 'ready' as const,
+      totalEvents: interruptions.length,
+      recommendations,
+    };
   }
 }

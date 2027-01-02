@@ -217,6 +217,17 @@ test.describe('Phase 5 Public Website, Account Lifecycle & App E2E Suite', () =>
     await expect(page.getByText('GitHub Repository & Developer Preferences')).toBeVisible({
       timeout: 10_000,
     });
+    const nlInput = page.getByLabel('Natural-language policy instruction');
+    await nlInput.fill('Limit notification delays to 30 minutes');
+    await page.getByRole('button', { name: 'Preview Impact' }).click();
+    await expect(page.getByText('Policy Draft & Historical Impact Preview')).toBeVisible({
+      timeout: 10_000,
+    });
+    await page.getByRole('button', { name: /Confirm & Apply Policy/i }).click();
+    await expect(page.getByText(/Policy preferences saved/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: /Restore Previous Preferences/i })).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'policies-nl-1440x900.png') });
+
     const repoInput = page.getByPlaceholder('acme/core-api', { exact: true });
     await repoInput.fill('acme/core-api');
     await page.getByRole('button', { name: /Save Policy Preferences/i }).click();

@@ -113,6 +113,8 @@ export class EventRepository {
 
   async deleteByIdAndUserId(id: string, userId: string) {
     return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+
       const target = await tx.event.findFirst({
         where: { id, userId },
         select: { id: true, clusterId: true },
@@ -126,18 +128,35 @@ export class EventRepository {
       });
 
       if (target.clusterId) {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
-        const remainingCount = await tx.event.count({
+        const remainingMembers = await tx.event.findMany({
           where: { clusterId: target.clusterId, userId },
+          select: { embedding: true },
         });
-        if (remainingCount === 0) {
+        if (remainingMembers.length === 0) {
           await tx.notificationCluster.deleteMany({
             where: { id: target.clusterId, userId },
           });
         } else {
+          const validVecs = remainingMembers
+            .map((m) => m.embedding)
+            .filter((vec) => Array.isArray(vec) && vec.length > 0);
+          let centroidUpdate: { centroid?: number[] } = {};
+          if (validVecs.length > 0) {
+            const dims = validVecs[0].length;
+            const sum = new Array<number>(dims).fill(0);
+            for (const vec of validVecs) {
+              if (vec.length !== dims) continue;
+              for (let i = 0; i < dims; i++) sum[i] += vec[i];
+            }
+            const norm = Math.sqrt(sum.reduce((acc, v) => acc + v * v, 0)) || 1;
+            centroidUpdate = { centroid: sum.map((v) => v / norm) };
+          }
           await tx.notificationCluster.updateMany({
             where: { id: target.clusterId, userId },
-            data: { memberCount: remainingCount },
+            data: {
+              memberCount: remainingMembers.length,
+              ...centroidUpdate,
+            },
           });
         }
       }
