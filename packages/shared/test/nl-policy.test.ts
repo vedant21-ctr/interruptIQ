@@ -47,6 +47,29 @@ describe('Phase 9: Constrained Natural-Language Policy Compiler & Validator', ()
     const r5 = compileNaturalLanguagePolicy('Never delay security alerts', BASE_PREFS);
     expect(r5.status).toBe('ready');
     expect(r5.warnings[0]).toContain('NEVER_SUPPRESS_SECURITY_ALERT');
+
+    // Negative batching, mention, and assignment instructions
+    const negBatch = compileNaturalLanguagePolicy('Do not batch general GitHub notifications', {
+      ...BASE_PREFS,
+      batchGeneralGithubActivity: true,
+    });
+    expect(negBatch.status).toBe('ready');
+    expect(negBatch.proposedPatch.batchGeneralGithubActivity).toBe(false);
+
+    const negMention = compileNaturalLanguagePolicy('Do not prioritize mentions', BASE_PREFS);
+    expect(negMention.status).toBe('ready');
+    expect(negMention.proposedPatch.prioritizeMentions).toBe(false);
+
+    const negAssign = compileNaturalLanguagePolicy('Do not prioritize assignments', BASE_PREFS);
+    expect(negAssign.status).toBe('ready');
+    expect(negAssign.proposedPatch.prioritizeAssignments).toBe(false);
+
+    // Partial parsing with unrecognized clause must ask for clarification instead of returning ready
+    const partial = compileNaturalLanguagePolicy(
+      'Limit notification delays to 30 minutes and make coffee',
+      BASE_PREFS
+    );
+    expect(partial.status).toBe('needs_clarification');
   });
 
   it('rejects malicious, unsafe, conflicting, invalid, and ambiguous instructions', () => {

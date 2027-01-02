@@ -142,5 +142,22 @@ describe('Phase 9: NL Policy Preview, Historical Simulation & Recommendations AP
     });
     expect(recsB.statusCode).toBe(200);
     expect(recsB.json().status).toBe('insufficient_data');
+
+    // analysisPaused skips historical simulation in preview
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/privacy/preferences',
+      headers: { cookie: userACookie, origin: 'http://localhost:5173' },
+      payload: { analysisPaused: true },
+    });
+    const pausedPreview = await app.inject({
+      method: 'POST',
+      url: '/api/v1/focus-report/nl-policy/preview',
+      headers: { cookie: userACookie, origin: 'http://localhost:5173' },
+      payload: { instruction: 'Limit notification delays to 25 minutes' },
+    });
+    expect(pausedPreview.statusCode).toBe(200);
+    expect(pausedPreview.json().simulation.paused).toBe(true);
+    expect(pausedPreview.json().simulation.current).toBeNull();
   }, 60_000);
 });

@@ -224,19 +224,51 @@ export function compileNaturalLanguagePolicy(
     matchedRules.push('Set prioritizeReviewRequests = true');
   }
 
-  if (/\bbatch\b[^.;]*\b(?:general\s+)?github\b/i.test(normalized)) {
-    proposedPatch.batchGeneralGithubActivity = true;
-    matchedRules.push('Set batchGeneralGithubActivity = true');
-  } else if (/\b(?:do\s+not|don't|stop)\s+batch\b[^.;]*\bgithub\b/i.test(normalized)) {
+  const wantsBatchGithub =
+    /(?<!\bdo\snot\s)(?<!\bdon't\s)(?<!\bstop\s)\bbatch\b[^.;]*\b(?:general\s+)?github\b/i.test(
+      normalized
+    );
+  const wantsNoBatchGithub = /\b(?:do\s+not|don't|stop)\s+batch\b[^.;]*\bgithub\b/i.test(
+    normalized
+  );
+  if (wantsBatchGithub && wantsNoBatchGithub) {
+    errors.push('Conflicting instructions for GitHub batching.');
+  } else if (wantsNoBatchGithub) {
     proposedPatch.batchGeneralGithubActivity = false;
     matchedRules.push('Set batchGeneralGithubActivity = false');
+  } else if (wantsBatchGithub) {
+    proposedPatch.batchGeneralGithubActivity = true;
+    matchedRules.push('Set batchGeneralGithubActivity = true');
   }
 
-  if (/\bprioritize\b[^.;]*\bmentions?\b/i.test(normalized)) {
+  const wantsPrioritizeMentions =
+    /(?<!\bdo\snot\s)(?<!\bdon't\s)(?<!\bstop\s)\bprioritize\b[^.;]*\bmentions?\b/i.test(
+      normalized
+    );
+  const wantsDeprioritizeMentions =
+    /\b(?:do\s+not|don't|stop)\s+prioritize\b[^.;]*\bmentions?\b/i.test(normalized);
+  if (wantsPrioritizeMentions && wantsDeprioritizeMentions) {
+    errors.push('Conflicting instructions for mention prioritization.');
+  } else if (wantsDeprioritizeMentions) {
+    proposedPatch.prioritizeMentions = false;
+    matchedRules.push('Set prioritizeMentions = false');
+  } else if (wantsPrioritizeMentions) {
     proposedPatch.prioritizeMentions = true;
     matchedRules.push('Set prioritizeMentions = true');
   }
-  if (/\bprioritize\b[^.;]*\bassignments?\b/i.test(normalized)) {
+
+  const wantsPrioritizeAssignments =
+    /(?<!\bdo\snot\s)(?<!\bdon't\s)(?<!\bstop\s)\bprioritize\b[^.;]*\bassignments?\b/i.test(
+      normalized
+    );
+  const wantsDeprioritizeAssignments =
+    /\b(?:do\s+not|don't|stop)\s+prioritize\b[^.;]*\bassignments?\b/i.test(normalized);
+  if (wantsPrioritizeAssignments && wantsDeprioritizeAssignments) {
+    errors.push('Conflicting instructions for assignment prioritization.');
+  } else if (wantsDeprioritizeAssignments) {
+    proposedPatch.prioritizeAssignments = false;
+    matchedRules.push('Set prioritizeAssignments = false');
+  } else if (wantsPrioritizeAssignments) {
     proposedPatch.prioritizeAssignments = true;
     matchedRules.push('Set prioritizeAssignments = true');
   }
@@ -320,6 +352,32 @@ export function compileNaturalLanguagePolicy(
         'I could not map that instruction unambiguously to a supported InterruptIQ policy field. Try one of the supported examples below.',
       supportedExamples: SUPPORTED_NL_POLICY_EXAMPLES,
     };
+  }
+
+  // Reject partial parsing when a multi-clause instruction contains an unrecognized standalone clause
+  const clauses = normalized
+    .split(/\s*(?:;|\band\b)\s*/i)
+    .map((c) => c.trim())
+    .filter(
+      (c) => c.length > 0 && !/^(?:during\s+working\s+hours?|in\s+working\s+hours?)$/i.test(c)
+    );
+  if (clauses.length > 1) {
+    const clausePattern =
+      /(?:\b(?:deep\s*focus|balanced|responsive)\b|\bdelays?\b|\bworking\s+hours?\b|\btimezone\b|\breview\s*requests?\b|\bbatch\b|\bmentions?\b|\bassignments?\b|\bsecurity\s+alerts?\b|[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+)/i;
+    const unrecognized = clauses.filter((c) => !clausePattern.test(c));
+    if (unrecognized.length > 0) {
+      return {
+        status: 'needs_clarification',
+        normalizedInstruction: normalized,
+        proposedPatch: {},
+        changes: [],
+        matchedRules: [],
+        warnings: [],
+        errors: [],
+        clarificationPrompt: `Unsupported or ambiguous clause detected ("${unrecognized[0]}"). Please revise your instruction so every clause maps to a supported policy.`,
+        supportedExamples: SUPPORTED_NL_POLICY_EXAMPLES,
+      };
+    }
   }
 
   const FIELD_LABELS: Partial<Record<keyof UserAttentionPreferences, string>> = {

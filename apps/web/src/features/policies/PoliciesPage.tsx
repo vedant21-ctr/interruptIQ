@@ -207,7 +207,10 @@ export function PoliciesPage() {
             <button
               key={ex}
               type="button"
-              onClick={() => setNlInstruction(ex)}
+              onClick={() => {
+                setNlInstruction(ex);
+                setNlPreview(null);
+              }}
               className="px-2.5 py-1 rounded-full text-[11px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               {ex}
@@ -218,7 +221,10 @@ export function PoliciesPage() {
         <div className="flex flex-wrap gap-2">
           <Input
             value={nlInstruction}
-            onChange={(e) => setNlInstruction(e.target.value)}
+            onChange={(e) => {
+              setNlInstruction(e.target.value);
+              setNlPreview(null);
+            }}
             placeholder='e.g. "Limit notification delays to 30 minutes and batch general GitHub notifications"'
             aria-label="Natural-language policy instruction"
             className="flex-1 min-w-[240px]"
@@ -305,7 +311,11 @@ export function PoliciesPage() {
                   )}
                 </div>
 
-                {nlPreview.simulation && (
+                {nlPreview.simulation?.paused ? (
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-200">
+                    Historical simulation is paused by your Privacy Settings.
+                  </div>
+                ) : nlPreview.simulation?.current && nlPreview.simulation?.proposed ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border-subtle)]">
                     <div className="p-2.5 rounded-lg border border-[var(--border-subtle)]">
                       <div className="font-semibold mb-1">
@@ -329,7 +339,7 @@ export function PoliciesPage() {
                       </div>
                     </div>
                   </div>
-                )}
+                ) : null}
 
                 <div className="flex flex-wrap gap-2 pt-2">
                   <Button

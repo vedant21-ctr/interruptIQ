@@ -783,6 +783,22 @@ export class FocusReportService {
     const { preferences: currentPrefs } = await this.getAttentionPreferences(userId);
     const compilation = compileNaturalLanguagePolicy(instruction, currentPrefs);
 
+    const privacy = (await this.repository.getPrivacyPreferences?.(userId)) || {};
+    if (privacy.analysisPaused === true) {
+      return {
+        compilation,
+        simulation: {
+          paused: true,
+          periodStart: startAtIso,
+          periodEnd: endAtIso,
+          totalObservedEvents: 0,
+          hasSufficientData: false,
+          current: null,
+          proposed: null,
+        },
+      };
+    }
+
     const { calendarBlocks, interruptions, reviews } = await this.loadInputsForPeriod(
       userId,
       startAtDate,
@@ -796,9 +812,11 @@ export class FocusReportService {
         periodEnd: endAtIso,
       });
       const outcomes = report.metrics.outcomeBreakdown.value;
-      const safetyOverridesCount = report.sampledReviewQueue
-        .concat(report.immediateSampleQueue || [])
-        .filter((item) => item.decision.reasonCode.startsWith('NEVER_SUPPRESS_')).length;
+      const safetyOverridesCount = interruptions.filter((item) => {
+        const state = inferFocusState(calendarBlocks, null, item.receivedAt, cfg);
+        const decision = evaluateShadowPolicy(item, state, cfg);
+        return decision.reasonCode.startsWith('NEVER_SUPPRESS_');
+      }).length;
 
       return {
         preset: prefs.defaultPolicyPreset,
