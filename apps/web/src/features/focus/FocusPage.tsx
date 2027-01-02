@@ -18,7 +18,14 @@ export function FocusPage() {
     refetchInterval: 30_000,
   });
 
+  const { data: devicesData } = useQuery({
+    queryKey: ['devices-context'],
+    queryFn: async () => (await apiClient.get('/devices')).data,
+    refetchInterval: 30_000,
+  });
+
   const activeSession = data?.activeSession;
+  const devContext = devicesData?.aggregatedContext;
 
   useEffect(() => {
     if (!activeSession) return;
@@ -165,6 +172,20 @@ export function FocusPage() {
           </div>
         </Card>
       </div>
+
+      <Card className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold">Observed Developer Context (VS Code)</h3>
+          <Badge variant={devContext?.isFresh ? 'teal' : 'neutral'}>
+            {devContext?.isFresh ? devContext.state : 'UNAVAILABLE'}
+          </Badge>
+        </div>
+        <p className="text-xs text-[var(--text-secondary)]">
+          {devContext?.isFresh
+            ? `Active signal from ${devContext.sourceDeviceName || 'VS Code'} (${devContext.freshDeviceCount} fresh device). Used to protect debugging/editing focus windows without overriding meetings or out-of-office blocks.`
+            : 'No fresh VS Code context signal observed. Connect the VS Code extension on the Integrations page to include IDE activity.'}
+        </p>
+      </Card>
 
       <Card className="space-y-3">
         <h3 className="text-sm font-semibold flex items-center gap-2">

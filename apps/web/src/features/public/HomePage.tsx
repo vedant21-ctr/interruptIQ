@@ -198,8 +198,8 @@ export function HomePage() {
         <div className="space-y-2 max-w-xl">
           <h2 className="text-2xl font-semibold tracking-tight">Authorized Integrations</h2>
           <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
-            Slack, Google Calendar, GitHub Notifications, Gmail, and Linear are implemented with
-            AES-256-GCM encrypted credentials. Additional developer tools are planned.
+            Slack, Google Calendar, GitHub Notifications, Gmail, Linear, and VS Code are implemented
+            with AES-256-GCM encrypted credentials. Additional developer tools are planned.
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -245,7 +245,10 @@ export function HomePage() {
             <Badge variant="success">Implemented</Badge>
           </Card>
         </div>
-        <div className="text-xs text-[var(--text-muted)]">Planned future adapters: VS Code.</div>
+        <div className="text-xs text-[var(--text-muted)]">
+          All core provider and IDE adapters are implemented; live third-party OAuth remains
+          configurable via environment credentials.
+        </div>
       </section>
 
       {/* Privacy */}

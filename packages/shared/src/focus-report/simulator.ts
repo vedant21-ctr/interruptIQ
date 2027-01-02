@@ -167,7 +167,8 @@ export function runReplaySimulator(
       calendarBlocks,
       lastActivityAt,
       record.receivedAt,
-      config
+      config,
+      { developerContext: record.developerContext || null }
     );
 
     const recordWithState: InterruptionRecord = {

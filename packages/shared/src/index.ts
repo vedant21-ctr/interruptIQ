@@ -31,6 +31,7 @@ export interface DecisionResponse {
 export * from './focus-report/types';
 export * from './focus-report/time-model';
 export * from './integrations/types';
+export * from './integrations/device-context';
 export * from './focus-report/focus-state';
 export * from './focus-report/policy';
 export * from './focus-report/metrics';

@@ -148,95 +148,133 @@ export async function usersRoutes(fastify: FastifyInstance) {
   // GET /api/v1/users/me/export - Export user settings and normalized non-secret data
   fastify.get('/me/export', async (request, reply) => {
     const userId = request.user.id;
-    const [user, integrations, calendarBlocks, focusSessions, events, notificationClusters] =
-      await Promise.all([
-        fastify.prisma.user.findUnique({
-          where: { id: userId },
-          select: {
-            id: true,
-            email: true,
-            name: true,
-            emailVerified: true,
-            attentionPreferences: true,
-            privacyPreferences: true,
-            createdAt: true,
-          },
-        }),
-        fastify.prisma.integrationConnection.findMany({
-          where: { userId },
-          select: {
-            provider: true,
-            status: true,
-            accountLabel: true,
-            scopes: true,
-            lastSyncedAt: true,
-            createdAt: true,
-          },
-        }),
-        fastify.prisma.calendarBlock.findMany({
-          where: { userId },
-          select: {
-            provider: true,
-            providerEventId: true,
-            startAt: true,
-            endAt: true,
-            kind: true,
-            isBusy: true,
-            attendeeCount: true,
-          },
-          orderBy: { startAt: 'desc' },
-          take: 1000,
-        }),
-        fastify.prisma.focusSession.findMany({
-          where: { userId },
-          orderBy: { startedAt: 'desc' },
-          take: 500,
-        }),
-        fastify.prisma.event.findMany({
-          where: { userId },
-          select: {
-            id: true,
-            source: true,
-            sender: true,
-            title: true,
-            body: true,
-            category: true,
-            priority: true,
-            status: true,
-            ingestionMode: true,
-            embeddingVersion: true,
-            aiClassification: true,
-            clusterId: true,
-            timestamp: true,
-            decision: {
-              select: {
-                decision: true,
-                reason: true,
-                confidence: true,
-                signalsUsed: true,
-              },
+    const [
+      user,
+      integrations,
+      calendarBlocks,
+      focusSessions,
+      devices,
+      deviceContextIntervals,
+      events,
+      notificationClusters,
+    ] = await Promise.all([
+      fastify.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          emailVerified: true,
+          attentionPreferences: true,
+          privacyPreferences: true,
+          createdAt: true,
+        },
+      }),
+      fastify.prisma.integrationConnection.findMany({
+        where: { userId },
+        select: {
+          provider: true,
+          status: true,
+          accountLabel: true,
+          scopes: true,
+          lastSyncedAt: true,
+          createdAt: true,
+        },
+      }),
+      fastify.prisma.calendarBlock.findMany({
+        where: { userId },
+        select: {
+          provider: true,
+          providerEventId: true,
+          startAt: true,
+          endAt: true,
+          kind: true,
+          isBusy: true,
+          attendeeCount: true,
+        },
+        orderBy: { startAt: 'desc' },
+        take: 1000,
+      }),
+      fastify.prisma.focusSession.findMany({
+        where: { userId },
+        orderBy: { startedAt: 'desc' },
+        take: 500,
+      }),
+      fastify.prisma.deviceConnection.findMany({
+        where: { userId },
+        select: {
+          id: true,
+          provider: true,
+          deviceName: true,
+          extensionVersion: true,
+          scopes: true,
+          status: true,
+          lastConnectedAt: true,
+          lastHeartbeatAt: true,
+          currentContext: true,
+          createdAt: true,
+        },
+      }),
+      fastify.prisma.deviceContextInterval.findMany({
+        where: { userId },
+        select: {
+          deviceId: true,
+          contextState: true,
+          startedAt: true,
+          endedAt: true,
+          windowFocused: true,
+          isDebugging: true,
+          isTaskRunning: true,
+          recentEditCount: true,
+        },
+        orderBy: { startedAt: 'desc' },
+        take: 1000,
+      }),
+      fastify.prisma.event.findMany({
+        where: { userId },
+        select: {
+          id: true,
+          source: true,
+          sender: true,
+          title: true,
+          body: true,
+          category: true,
+          priority: true,
+          status: true,
+          ingestionMode: true,
+          embeddingVersion: true,
+          aiClassification: true,
+          clusterId: true,
+          timestamp: true,
+          decision: {
+            select: {
+              decision: true,
+              reason: true,
+              confidence: true,
+              signalsUsed: true,
             },
           },
-          orderBy: { timestamp: 'desc' },
-          take: 1000,
-        }),
-        fastify.prisma.notificationCluster.findMany({
-          where: { userId },
-          select: {
-            id: true,
-            title: true,
-            category: true,
-            source: true,
-            providerGroupKey: true,
-            modelVersion: true,
-            memberCount: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-          orderBy: { updatedAt: 'desc' },
-          take: 200,
-        }),
-      ]);
+        },
+        orderBy: { timestamp: 'desc' },
+        take: 1000,
+      }),
+      fastify.prisma.notificationCluster.findMany({
+        where: { userId },
+        select: {
+          id: true,
+          title: true,
+          category: true,
+          source: true,
+          providerGroupKey: true,
+          modelVersion: true,
+          memberCount: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 200,
+      }),
+    ]);
 
     return reply.send({
       success: true,
@@ -246,6 +284,8 @@ export async function usersRoutes(fastify: FastifyInstance) {
         integrationsSummary: integrations,
         calendarBlocks,
         focusSessions,
+        devices,
+        deviceContextIntervals,
         events,
         notificationClusters,
       },
@@ -283,6 +323,7 @@ export async function usersRoutes(fastify: FastifyInstance) {
           OR: [{ identifier: `email_verify:${userId}` }, { identifier: `pwreset:${userId}` }],
         },
       });
+      await tx.devicePairingChallenge.deleteMany({ where: { userId } });
       await tx.user.delete({ where: { id: userId } });
     });
 

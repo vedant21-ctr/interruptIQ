@@ -52,6 +52,17 @@ export class FocusReportRepository {
     });
   }
 
+  async getDeviceContextIntervals(userId: string, startAt: Date, endAt: Date) {
+    return this.prisma.deviceContextInterval.findMany({
+      where: {
+        userId,
+        startedAt: { lte: endAt },
+        endedAt: { gte: startAt },
+      },
+      orderBy: { startedAt: 'asc' },
+    });
+  }
+
   async upsertReview(data: {
     userId: string;
     reportId: string;

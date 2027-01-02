@@ -1,0 +1,106 @@
+{
+  "name": "interruptiq-vscode",
+  "displayName": "InterruptIQ",
+  "description": "Privacy-first developer context intelligence and focus protection for InterruptIQ.",
+  "version": "0.1.0",
+  "publisher": "interruptiq",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vedant21-ctr/interruptIQ.git"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "interruptiq.connectAccount",
+        "title": "InterruptIQ: Connect Account"
+      },
+      {
+        "command": "interruptiq.disconnectAccount",
+        "title": "InterruptIQ: Disconnect Account"
+      },
+      {
+        "command": "interruptiq.pauseSharing",
+        "title": "InterruptIQ: Pause Context Sharing"
+      },
+      {
+        "command": "interruptiq.resumeSharing",
+        "title": "InterruptIQ: Resume Context Sharing"
+      },
+      {
+        "command": "interruptiq.openDashboard",
+        "title": "InterruptIQ: Open Dashboard"
+      },
+      {
+        "command": "interruptiq.openFocusWorkspace",
+        "title": "InterruptIQ: Open Focus Workspace"
+      },
+      {
+        "command": "interruptiq.showContext",
+        "title": "InterruptIQ: Show Developer Context"
+      },
+      {
+        "command": "interruptiq.managePrivacy",
+        "title": "InterruptIQ: Manage Privacy Settings"
+      }
+    ],
+    "configuration": {
+      "title": "InterruptIQ",
+      "properties": {
+        "interruptiq.serverUrl": {
+          "type": "string",
+          "default": "https://app.interruptiq.dev",
+          "scope": "application",
+          "description": "InterruptIQ backend base URL (HTTPS required except localhost for local development)."
+        },
+        "interruptiq.apiBaseUrl": {
+          "type": "string",
+          "default": "http://localhost:3001",
+          "scope": "application",
+          "description": "InterruptIQ API base URL for device pairing and context heartbeats."
+        },
+        "interruptiq.heartbeatIntervalSeconds": {
+          "type": "number",
+          "default": 30,
+          "minimum": 15,
+          "maximum": 300,
+          "scope": "application",
+          "description": "How often InterruptIQ sends minimized developer context heartbeats."
+        },
+        "interruptiq.shareContextEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Opt-in toggle to share derived developer context states (never source code, keystrokes, or file paths)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.js && tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\"",
+    "test": "vitest run",
+    "test:host": "tsc -p tsconfig.test.json && node dist-test/test/host/runTest.js",
+    "package:vsix": "pnpm run build && vsce package --no-dependencies --allow-missing-repository -o interruptiq-vscode-0.1.0.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^3.2.2",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.4"
+  }
+}

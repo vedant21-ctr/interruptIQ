@@ -468,6 +468,28 @@ export class IntegrationsRepository {
       },
     });
 
+    const devices = await this.prisma.deviceConnection.findMany({
+      where: { userId: item.userId, status: 'ACTIVE' },
+      select: {
+        id: true,
+        deviceName: true,
+        status: true,
+        currentContext: true,
+        lastHeartbeatAt: true,
+      },
+    });
+    const { aggregateDeviceContexts } = await import('@interrupt-iq/shared');
+    const devCtx = aggregateDeviceContexts(
+      devices.map((d) => ({
+        deviceId: d.id,
+        deviceName: d.deviceName,
+        status: d.status,
+        contextState: d.currentContext,
+        lastHeartbeatAt: d.lastHeartbeatAt,
+      })),
+      eventTs
+    );
+
     const mappedBlocks = blocks.map((b) => ({
       id: b.providerEventId,
       start: b.startAt.toISOString(),
@@ -477,7 +499,15 @@ export class IntegrationsRepository {
       attendeeCount: b.attendeeCount,
     }));
 
-    const focusInference = inferFocusStateWithReason(mappedBlocks, null, item.receivedAt, settings);
+    const focusInference = inferFocusStateWithReason(
+      mappedBlocks,
+      null,
+      item.receivedAt,
+      settings,
+      {
+        developerContext: devCtx.isFresh ? devCtx : null,
+      }
+    );
 
     let enrichedItem = item;
     try {
@@ -523,7 +553,10 @@ export class IntegrationsRepository {
       // Graceful degradation: deterministic rules still evaluate if model is unavailable
     }
 
-    const shadowDecision = evaluateShadowPolicy(enrichedItem, focusInference.state, settings);
+    const shadowDecision = evaluateShadowPolicy(enrichedItem, focusInference.state, settings, {
+      stateReason: focusInference.reason,
+      developerContext: devCtx.isFresh ? devCtx : null,
+    });
 
     const mappedDecision = shadowDecision.outcome === 'DELIVER' ? 'NOTIFY NOW' : 'DELAY';
 

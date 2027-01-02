@@ -26,6 +26,7 @@ import { integrationsRoutes } from './modules/integrations/integrations.routes';
 import { focusReportRoutes } from './modules/focus-report/focus-report.routes';
 import { focusSessionsRoutes } from './modules/focus-sessions/focus-sessions.routes';
 import { privacyRoutes } from './modules/privacy/privacy.routes';
+import { devicesRoutes } from './modules/devices/devices.routes';
 import { closeIntegrationQueue } from './modules/integrations/queue.service';
 
 export interface AppOptions {
@@ -215,6 +216,7 @@ export function buildApp(options?: AppOptions): FastifyInstance {
       api.register(focusReportRoutes, { prefix: '/focus-report' });
       api.register(focusSessionsRoutes, { prefix: '/focus-sessions' });
       api.register(privacyRoutes, { prefix: '/privacy' });
+      api.register(devicesRoutes, { prefix: '/devices' });
     },
     { prefix: '/api/v1' }
   );

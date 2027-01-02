@@ -377,6 +377,21 @@ export function SettingsFeaturePage() {
 
             <div className="flex items-center justify-between">
               <div>
+                <div className="font-medium">VS Code Context Sharing</div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  Allow paired VS Code extensions to share derived editing/debugging state
+                  heartbeats
+                </div>
+              </div>
+              <Switch
+                checked={privacyPrefs.vscodeContextSharingEnabled ?? true}
+                onCheckedChange={(v) => privacyMutation.mutate({ vscodeContextSharingEnabled: v })}
+                label="VS Code Context Sharing"
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
                 <div className="font-medium">Analysis Pause</div>
                 <div className="text-[11px] text-[var(--text-secondary)]">
                   Temporarily halt background attention analysis

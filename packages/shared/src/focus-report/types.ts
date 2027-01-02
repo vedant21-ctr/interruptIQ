@@ -44,6 +44,8 @@ export type ReasonCode =
   | 'GITHUB_TEAM_MENTION'
   | 'GITHUB_CI_ACTIVITY_CONSERVATIVE'
   | 'GITHUB_SUBSCRIBED_BATCH'
+  | 'VSCODE_DEBUGGING_PROTECTED'
+  | 'VSCODE_EDITING_PROTECTED'
   | 'AI_URGENCY_ADVISORY_DELIVER';
 
 export type GitHubNotificationReason =
@@ -170,6 +172,11 @@ export interface InterruptionRecord {
   stateAtArrival?: FocusState;
   userRepliedWithinSec?: number;
   derivedSignals?: DerivedInterruptionSignals;
+  developerContext?: {
+    state: 'EDITING' | 'DEBUGGING' | 'TASK_RUNNING' | 'ACTIVE' | 'IDLE' | 'UNFOCUSED' | 'UNKNOWN';
+    isFresh: boolean;
+    sourceDeviceName?: string | null;
+  };
   githubMetadata?: {
     threadId: string;
     repositoryFullName: string;

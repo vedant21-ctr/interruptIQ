@@ -5,12 +5,15 @@ web_folders/
 
 # Build outputs
 dist/
+dist-test/
 build/
 .next/
 out/
 bin/
 obj/
 *.tsbuildinfo
+*.vsix
+.vscode-test/
 
 # Local env files
 .env

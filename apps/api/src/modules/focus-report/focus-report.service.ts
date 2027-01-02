@@ -323,8 +323,23 @@ export class FocusReportService {
     ];
 
     const dbEvents = await this.repository.getEvents(userId, startAtDate, endAtDate);
+    const dbDeviceIntervals =
+      (await this.repository.getDeviceContextIntervals?.(userId, startAtDate, endAtDate)) || [];
+    const { aggregateDeviceContexts } = await import('@interrupt-iq/shared');
+
     const interruptions: InterruptionRecord[] = dbEvents.map((e) => {
       const metadata = (e.metadata as any) || {};
+      const eventTs = e.timestamp.getTime();
+      const activeAtEvent = dbDeviceIntervals
+        .filter((iv: any) => iv.startedAt.getTime() <= eventTs)
+        .map((iv: any) => ({
+          deviceId: iv.deviceId,
+          deviceName: 'VS Code',
+          status: 'ACTIVE',
+          contextState: iv.contextState,
+          lastHeartbeatAt: iv.endedAt.getTime() <= eventTs ? iv.endedAt : new Date(eventTs),
+        }));
+      const devCtx = aggregateDeviceContexts(activeAtEvent, eventTs);
       const channelType = metadata.channelType || 'public';
       const mentionType = metadata.mentionType || 'none';
       const slackPermalink =
@@ -351,6 +366,17 @@ export class FocusReportService {
         slackPermalink,
         isIncidentChannel: metadata.isIncidentChannel ?? false,
         ...(metadata.github ? { githubMetadata: metadata.github } : {}),
+        ...(metadata.gmail ? { gmailMetadata: metadata.gmail } : {}),
+        ...(metadata.linear ? { linearMetadata: metadata.linear } : {}),
+        ...(devCtx.isFresh
+          ? {
+              developerContext: {
+                state: devCtx.state,
+                isFresh: true,
+                sourceDeviceName: devCtx.sourceDeviceName,
+              },
+            }
+          : {}),
       };
     });
 

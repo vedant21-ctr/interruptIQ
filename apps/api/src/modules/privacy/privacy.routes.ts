@@ -5,6 +5,7 @@ import { BadRequestError } from '../../errors/app-error';
 
 export interface PrivacyPreferences {
   integrationCollectionEnabled: boolean;
+  vscodeContextSharingEnabled: boolean;
   analysisPaused: boolean;
   aiProcessingEnabled: boolean;
   retentionDays: number | null;
@@ -13,6 +14,7 @@ export interface PrivacyPreferences {
 
 export const DEFAULT_PRIVACY_PREFERENCES: PrivacyPreferences = {
   integrationCollectionEnabled: true,
+  vscodeContextSharingEnabled: true,
   analysisPaused: false,
   aiProcessingEnabled: true,
   retentionDays: null,
@@ -21,6 +23,7 @@ export const DEFAULT_PRIVACY_PREFERENCES: PrivacyPreferences = {
 
 const UpdatePrivacySchema = z.object({
   integrationCollectionEnabled: z.boolean().optional(),
+  vscodeContextSharingEnabled: z.boolean().optional(),
   analysisPaused: z.boolean().optional(),
   aiProcessingEnabled: z.boolean().optional(),
   retentionDays: z.number().int().min(1).max(3650).nullable().optional(),
@@ -33,6 +36,10 @@ export function normalizePrivacyPreferences(raw: unknown): PrivacyPreferences {
       typeof obj.integrationCollectionEnabled === 'boolean'
         ? obj.integrationCollectionEnabled
         : DEFAULT_PRIVACY_PREFERENCES.integrationCollectionEnabled,
+    vscodeContextSharingEnabled:
+      typeof obj.vscodeContextSharingEnabled === 'boolean'
+        ? obj.vscodeContextSharingEnabled
+        : DEFAULT_PRIVACY_PREFERENCES.vscodeContextSharingEnabled,
     analysisPaused:
       typeof obj.analysisPaused === 'boolean'
         ? obj.analysisPaused
@@ -85,6 +92,17 @@ export async function privacyRoutes(fastify: FastifyInstance) {
       where: { id: request.user.id },
       data: { privacyPreferences: updated as any },
     });
+
+    // When integration collection or VS Code sharing is disabled, pause active VS Code devices
+    if (
+      parsed.data.integrationCollectionEnabled === false ||
+      parsed.data.vscodeContextSharingEnabled === false
+    ) {
+      await fastify.prisma.deviceConnection.updateMany({
+        where: { userId: request.user.id, status: 'ACTIVE' },
+        data: { status: 'PAUSED', pausedAt: new Date() },
+      });
+    }
 
     // When integration collection is disabled, pause active integrations immediately
     if (parsed.data.integrationCollectionEnabled === false) {

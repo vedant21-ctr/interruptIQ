@@ -211,15 +211,21 @@ export function PublicIntegrationsPage() {
             never modified.
           </p>
         </Card>
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">VS Code Extension</h2>
+            <Badge variant="success">Implemented</Badge>
+          </div>
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+            Uses browser-based device pairing with VS Code SecretStorage and privacy-minimized
+            context heartbeats (`EDITING`, `DEBUGGING`, `TASK_RUNNING`, `IDLE`, `UNFOCUSED`).
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Privacy guarantee: Never inspects or transmits source code, keystrokes, file paths,
+            workspace names, clipboard contents, or terminal commands.
+          </p>
+        </Card>
       </div>
-
-      <Card className="space-y-2">
-        <h2 className="text-sm font-semibold">Planned Future Integrations</h2>
-        <p className="text-xs text-[var(--text-secondary)]">
-          VS Code and repository-scoped GitHub App webhooks have typed extension points documented
-          and will be implemented in upcoming phases.
-        </p>
-      </Card>
     </div>
   );
 }

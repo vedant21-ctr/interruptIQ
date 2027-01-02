@@ -3,6 +3,11 @@ import { DerivedCalendarBlock, FocusState, UserSettings } from './types';
 
 export interface FocusStateInferenceOptions {
   contextAvailable?: boolean;
+  developerContext?: {
+    state: 'EDITING' | 'DEBUGGING' | 'TASK_RUNNING' | 'ACTIVE' | 'IDLE' | 'UNFOCUSED' | 'UNKNOWN';
+    isFresh: boolean;
+    sourceDeviceName?: string | null;
+  } | null;
 }
 
 export interface FocusStateInferenceResult {
@@ -92,6 +97,21 @@ export function inferFocusStateWithReason(
       state: 'focus_block',
       reason: 'Active focus block calendar event.',
       signals: ['calendar_focus_block'],
+    };
+  }
+
+  // 4b. Fresh VS Code Developer Context (DEBUGGING / EDITING / TASK_RUNNING)
+  // Never overrides OOO, non-working hours, calendar meetings, or explicit focus blocks.
+  const devCtx = options.developerContext;
+  if (
+    devCtx &&
+    devCtx.isFresh &&
+    (devCtx.state === 'DEBUGGING' || devCtx.state === 'EDITING' || devCtx.state === 'TASK_RUNNING')
+  ) {
+    return {
+      state: 'quiet_window',
+      reason: `Fresh VS Code developer context (${devCtx.state}) observed.`,
+      signals: [`vscode_context:${devCtx.state}`],
     };
   }
 

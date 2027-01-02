@@ -12,6 +12,11 @@ export interface ContextBoundaryInfo {
   nextFocusBoundaryAt?: string;
   nextBatchWindowAt?: string;
   stateReason?: string;
+  developerContext?: {
+    state: 'EDITING' | 'DEBUGGING' | 'TASK_RUNNING' | 'ACTIVE' | 'IDLE' | 'UNFOCUSED' | 'UNKNOWN';
+    isFresh: boolean;
+    sourceDeviceName?: string | null;
+  } | null;
 }
 
 export const POLICY_PRESETS: Record<PolicyPresetName, PolicyConfig> = {
@@ -87,6 +92,10 @@ export function evaluateShadowPolicy(
   }
   if (interruption.derivedSignals?.intent?.provenance === 'ml_model') {
     prioritySignals.push(`ai_intent:${interruption.derivedSignals.intent.value}`);
+  }
+  const devCtx = boundaryInfo.developerContext || interruption.developerContext;
+  if (devCtx?.isFresh && devCtx.state !== 'UNKNOWN') {
+    prioritySignals.push(`vscode_context:${devCtx.state}`);
   }
 
   const makeDecision = (
@@ -373,14 +382,29 @@ export function evaluateShadowPolicy(
   const defaultDelay = policyCfg.preset === 'RESPONSIVE' ? 15 : 30;
   const focusBoundary =
     boundaryInfo.nextFocusBoundaryAt || addMinutesIso(evaluatedAt, defaultDelay);
+  const devContext = boundaryInfo.developerContext || interruption.developerContext;
+  const hasFreshDevContext =
+    focusState === 'quiet_window' &&
+    Boolean(devContext?.isFresh) &&
+    (devContext?.state === 'DEBUGGING' ||
+      devContext?.state === 'EDITING' ||
+      devContext?.state === 'TASK_RUNNING');
   const reasonCode =
-    focusState === 'focus_block' ? 'FOCUS_BLOCK_DELAY_BOUNDARY' : 'QUIET_WINDOW_DELAY_BOUNDARY';
+    focusState === 'focus_block'
+      ? 'FOCUS_BLOCK_DELAY_BOUNDARY'
+      : hasFreshDevContext
+        ? devContext?.state === 'DEBUGGING'
+          ? 'VSCODE_DEBUGGING_PROTECTED'
+          : 'VSCODE_EDITING_PROTECTED'
+        : 'QUIET_WINDOW_DELAY_BOUNDARY';
 
   return makeDecision(
     'DELAY_TO_BOUNDARY',
     reasonCode,
     focusBoundary,
-    `Deferred during ${focusState.replace('_', ' ')} (capped at ${policyCfg.maximumDelayMinutes} minutes).`
+    hasFreshDevContext
+      ? `Deferred during active VS Code ${devContext!.state} context (capped at ${policyCfg.maximumDelayMinutes} minutes).`
+      : `Deferred during ${focusState.replace('_', ' ')} (capped at ${policyCfg.maximumDelayMinutes} minutes).`
   );
 
   void arrivalMs;

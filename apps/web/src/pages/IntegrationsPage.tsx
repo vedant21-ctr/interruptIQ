@@ -12,6 +12,7 @@ import {
   Link2,
   Mail,
   MessageSquare,
+  Monitor,
   Pause,
   Play,
   RefreshCw,
@@ -25,6 +26,27 @@ interface FutureProviderItem {
   displayName: string;
   implemented: false;
   plannedCapabilities: string[];
+}
+
+interface ConnectedDeviceItem {
+  id: string;
+  deviceName: string;
+  extensionVersion: string;
+  scopes: string[];
+  status: 'ACTIVE' | 'PAUSED' | 'REVOKED' | string;
+  lastHeartbeatAt: string | null;
+  currentContext: string | null;
+  currentContextReason: string | null;
+  expiresAt: string;
+}
+
+interface PairingChallengePreview {
+  challengeCode: string;
+  deviceName: string;
+  extensionVersion: string;
+  requestedScopes: string[];
+  status: string;
+  expiresAt: string;
 }
 
 const STATUS_BADGE_MAP: Record<string, { label: string; className: string }> = {
@@ -73,6 +95,9 @@ const STATUS_BADGE_MAP: Record<string, { label: string; className: string }> = {
 export function IntegrationsPage() {
   const [connections, setConnections] = useState<IntegrationStatusView[]>([]);
   const [futureProviders, setFutureProviders] = useState<FutureProviderItem[]>([]);
+  const [devices, setDevices] = useState<ConnectedDeviceItem[]>([]);
+  const [pairingChallenge, setPairingChallenge] = useState<PairingChallengePreview | null>(null);
+  const [pairBusy, setPairBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState<SupportedIntegrationProvider | null>(
@@ -87,12 +112,18 @@ export function IntegrationsPage() {
   const loadConnections = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const res = await apiClient.get('/integrations');
-      if (res.data?.connections) {
-        setConnections(res.data.connections);
+      const [intRes, devRes] = await Promise.all([
+        apiClient.get('/integrations'),
+        Promise.resolve(apiClient.get('/devices')).catch(() => ({ data: { devices: [] } })),
+      ]);
+      if (intRes.data?.connections) {
+        setConnections(intRes.data.connections);
       }
-      if (Array.isArray(res.data?.futureProviders)) {
-        setFutureProviders(res.data.futureProviders);
+      if (Array.isArray(intRes.data?.futureProviders)) {
+        setFutureProviders(intRes.data.futureProviders);
+      }
+      if (Array.isArray(devRes.data?.devices)) {
+        setDevices(devRes.data.devices);
       }
       setError(null);
     } catch (err: any) {
@@ -104,6 +135,21 @@ export function IntegrationsPage() {
 
   useEffect(() => {
     loadConnections();
+
+    const params = new URLSearchParams(window.location.search);
+    const pairCode = params.get('pair');
+    if (pairCode) {
+      apiClient
+        .get(`/devices/pair/challenge/${encodeURIComponent(pairCode)}`)
+        .then((res) => {
+          if (res.data?.challenge) {
+            setPairingChallenge(res.data.challenge);
+          }
+        })
+        .catch(() => {
+          setError('VS Code pairing challenge is invalid or expired.');
+        });
+    }
   }, [loadConnections]);
 
   // Poll every 5s when a sync is in progress
@@ -568,6 +614,147 @@ export function IntegrationsPage() {
                 </article>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {pairingChallenge && (
+        <div className="bg-violet-500/10 border border-violet-500/30 rounded-3xl p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-zinc-100 flex items-center gap-2">
+                <Monitor className="w-4 h-4 text-violet-400" />
+                Approve VS Code Device Pairing
+              </h3>
+              <p className="text-xs text-zinc-300 mt-1">
+                Device <strong>{pairingChallenge.deviceName}</strong> (v
+                {pairingChallenge.extensionVersion}) is requesting scoped permissions:{' '}
+                <code className="text-violet-300">
+                  {pairingChallenge.requestedScopes.join(', ')}
+                </code>
+                . Source code, keystrokes, and file paths are never collected.
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-violet-500/20 text-violet-200 border border-violet-500/30">
+              {pairingChallenge.status}
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <button
+              disabled={pairBusy || pairingChallenge.status !== 'PENDING'}
+              onClick={async () => {
+                setPairBusy(true);
+                try {
+                  await apiClient.post('/devices/pair/approve', {
+                    challengeCode: pairingChallenge.challengeCode,
+                  });
+                  setPairingChallenge(null);
+                  setNotice('VS Code device paired! Return to VS Code to finish setup.');
+                  await loadConnections(true);
+                } catch (err: any) {
+                  setError(
+                    err?.response?.data?.message || err?.message || 'Failed to approve pairing.'
+                  );
+                } finally {
+                  setPairBusy(false);
+                }
+              }}
+              className="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white"
+            >
+              {pairBusy ? 'Approving...' : 'Approve VS Code Connection'}
+            </button>
+            <button
+              onClick={() => setPairingChallenge(null)}
+              className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-300"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="bg-zinc-900/30 border border-zinc-800/80 rounded-3xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-widest text-zinc-200 flex items-center gap-2">
+              <Monitor className="w-4 h-4 text-teal-400" />
+              VS Code Extension &amp; Connected Devices
+            </h3>
+            <p className="text-[11px] text-zinc-400 mt-1">
+              Local device pairing via VS Code SecretStorage. Shares derived activity states only
+              (never code, keystrokes, or file paths).
+            </p>
+          </div>
+        </div>
+
+        {devices.length === 0 ? (
+          <div className="p-4 rounded-2xl bg-zinc-950/60 border border-zinc-800/70 text-xs text-zinc-400 space-y-1.5">
+            <div className="font-semibold text-zinc-200">No VS Code devices connected</div>
+            <p>
+              Install the InterruptIQ VS Code extension and run{' '}
+              <code className="text-zinc-200">InterruptIQ: Connect Account</code> from the Command
+              Palette to pair this device securely.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {devices.map((dev) => (
+              <div
+                key={dev.id}
+                className="p-4 rounded-2xl bg-zinc-950/70 border border-zinc-800 space-y-3 text-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-zinc-100">{dev.deviceName}</div>
+                    <div className="text-[11px] text-zinc-400">
+                      Extension v{dev.extensionVersion} • Context:{' '}
+                      <span className="text-teal-300">{dev.currentContext || 'UNKNOWN'}</span>
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-800 text-zinc-200 border border-zinc-700">
+                    {dev.status}
+                  </span>
+                </div>
+                <div className="text-[11px] text-zinc-400">
+                  Last heartbeat:{' '}
+                  {dev.lastHeartbeatAt ? new Date(dev.lastHeartbeatAt).toLocaleString() : 'Never'}
+                </div>
+                {dev.status !== 'REVOKED' && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {dev.status === 'ACTIVE' ? (
+                      <button
+                        onClick={async () => {
+                          await apiClient.post(`/devices/${dev.id}/pause`);
+                          await loadConnections(true);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                      >
+                        Pause
+                      </button>
+                    ) : (
+                      <button
+                        onClick={async () => {
+                          await apiClient.post(`/devices/${dev.id}/resume`);
+                          await loadConnections(true);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                      >
+                        Resume
+                      </button>
+                    )}
+                    <button
+                      onClick={async () => {
+                        await apiClient.delete(`/devices/${dev.id}`);
+                        await loadConnections(true);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20"
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>

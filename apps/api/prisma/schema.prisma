@@ -38,6 +38,8 @@ model User {
   focusReportReviews     FocusReportReview[]
   focusSessions          FocusSession[]
   notificationClusters   NotificationCluster[]
+  deviceConnections      DeviceConnection[]
+  deviceContextIntervals DeviceContextInterval[]
 
   @@index([email])
 }
@@ -416,6 +418,73 @@ model FocusSession {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, status, startedAt])
+}
+
+model DevicePairingChallenge {
+  id               String    @id @default(uuid())
+  challengeCode    String    @unique
+  pollingSecretHash String
+  deviceName       String
+  extensionVersion String
+  requestedScopes  String[]
+  status           String    @default("PENDING") // PENDING | APPROVED | COMPLETED | EXPIRED | REJECTED
+  userId           String?
+  deviceId         String?
+  pendingToken     String?   // Short-lived AES-256-GCM encrypted token, cleared immediately on complete
+  expiresAt        DateTime
+  approvedAt       DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([status, expiresAt])
+  @@index([userId])
+}
+
+model DeviceConnection {
+  id                   String    @id @default(uuid())
+  userId               String
+  provider             String    @default("vscode")
+  deviceName           String
+  extensionVersion     String
+  credentialHash       String    @unique
+  credentialPrefix     String
+  scopes               String[]
+  status               String    @default("ACTIVE") // ACTIVE | PAUSED | REVOKED
+  expiresAt            DateTime
+  lastConnectedAt      DateTime  @default(now())
+  lastHeartbeatAt      DateTime?
+  lastSequence         Int       @default(0)
+  currentContext       String?   // EDITING | DEBUGGING | TASK_RUNNING | ACTIVE | IDLE | UNFOCUSED | UNKNOWN
+  currentContextReason String?
+  pausedAt             DateTime?
+  revokedAt            DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  user      User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  intervals DeviceContextInterval[]
+
+  @@index([userId, status])
+}
+
+model DeviceContextInterval {
+  id              String   @id @default(uuid())
+  userId          String
+  deviceId        String
+  contextState    String
+  startedAt       DateTime
+  endedAt         DateTime
+  windowFocused   Boolean  @default(false)
+  isDebugging     Boolean  @default(false)
+  isTaskRunning   Boolean  @default(false)
+  recentEditCount Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device DeviceConnection @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt, endedAt])
+  @@index([deviceId, endedAt])
 }
 
 
