@@ -279,4 +279,259 @@ describe('Phase 10B: Linear Integration, GraphQL Sync, Intelligence & Privacy', 
     expect(disconnectRes.statusCode).toBe(200);
     expect(await repo.findConnection(userAId, 'linear')).toBeNull();
   });
+
+  it('Phase 10B.1: handles independent collection completion, MAX_PAGES/MAX_ITEMS resumption, same-timestamp overlap, and partial persistence failures', async () => {
+    const adapter = new LinearAdapter();
+    const baseMs = Date.now() - 60_000;
+    const t0 = new Date(baseMs).toISOString();
+    const tSame = new Date(baseMs + 5_000).toISOString();
+
+    // 1. Notifications finishes on page 1 while assignedIssues spans 2 pages — notifications must NOT restart
+    const calls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body || '{}'));
+      const query = String(body.query || '');
+      const vars = body.variables || {};
+      if (query.includes('InterruptIqLinearNotifications')) {
+        calls.push(`notif:${vars.after ?? 'null'}`);
+        return mockFetchResponse(200, {
+          data: {
+            viewer: { id: 'v1', organization: { id: 'org1', name: 'Acme' } },
+            notifications: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [
+                {
+                  id: 'n1',
+                  type: 'issueMention',
+                  createdAt: tSame,
+                  issue: {
+                    id: 'iss-n1',
+                    identifier: 'ENG-1',
+                    title: 'Notif 1',
+                    priority: 2,
+                    priorityLabel: 'High',
+                    url: 'https://linear.app/acme/issue/ENG-1',
+                    updatedAt: tSame,
+                  },
+                },
+              ],
+            },
+          },
+        });
+      }
+      calls.push(`issues:${vars.after ?? 'null'}`);
+      if (!vars.after) {
+        return mockFetchResponse(200, {
+          data: {
+            viewer: {
+              id: 'v1',
+              organization: { id: 'org1', name: 'Acme' },
+              assignedIssues: {
+                pageInfo: { hasNextPage: true, endCursor: 'iss-p2' },
+                nodes: [
+                  {
+                    id: 'iss-a1',
+                    identifier: 'ENG-2',
+                    title: 'Issue A1',
+                    priority: 3,
+                    priorityLabel: 'Medium',
+                    url: 'https://linear.app/acme/issue/ENG-2',
+                    updatedAt: tSame,
+                  },
+                ],
+              },
+            },
+          },
+        });
+      }
+      return mockFetchResponse(200, {
+        data: {
+          viewer: {
+            id: 'v1',
+            organization: { id: 'org1', name: 'Acme' },
+            assignedIssues: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [
+                {
+                  id: 'iss-a2',
+                  identifier: 'ENG-3',
+                  title: 'Issue A2 same timestamp',
+                  priority: 3,
+                  priorityLabel: 'Medium',
+                  url: 'https://linear.app/acme/issue/ENG-3',
+                  updatedAt: tSame,
+                },
+              ],
+            },
+          },
+        },
+      });
+    });
+
+    const res1 = await adapter.fetchHistoricalData(
+      userAId,
+      { accessToken: 'tok', scopes: [LINEAR_READ_SCOPE] },
+      { start: t0, end: new Date().toISOString() }
+    );
+    expect(calls).toEqual(['notif:null', 'issues:null', 'issues:iss-p2']);
+    expect(res1.partial).toBe(false);
+    expect(res1.interruptions).toHaveLength(3);
+    // Overlap window must be <= tSame so same-timestamp records are never skipped
+    const nextState = JSON.parse(res1.nextSyncToken!);
+    expect(Date.parse(nextState.since)).toBeLessThanOrEqual(Date.parse(tSame));
+
+    // 2. > MAX_PAGES (5): resumes truncated sync cleanly from persisted continuation cursor
+    let pageCounter = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body || '{}'));
+      const query = String(body.query || '');
+      const vars = body.variables || {};
+      if (query.includes('InterruptIqLinearNotifications')) {
+        pageCounter += 1;
+        const hasMore = pageCounter < 7;
+        return mockFetchResponse(200, {
+          data: {
+            viewer: { id: 'v1', organization: { id: 'org1', name: 'Acme' } },
+            notifications: {
+              pageInfo: { hasNextPage: hasMore, endCursor: hasMore ? `np-${pageCounter}` : null },
+              nodes: [
+                {
+                  id: `n-pg-${pageCounter}`,
+                  type: 'issueMention',
+                  createdAt: new Date(baseMs + pageCounter * 1000).toISOString(),
+                  issue: {
+                    id: `iss-pg-${pageCounter}`,
+                    identifier: `ENG-${pageCounter}`,
+                    title: `Page ${pageCounter}`,
+                    priority: 3,
+                    priorityLabel: 'Medium',
+                    url: `https://linear.app/acme/issue/ENG-${pageCounter}`,
+                    updatedAt: new Date(baseMs + pageCounter * 1000).toISOString(),
+                  },
+                },
+              ],
+            },
+          },
+        });
+      }
+      return mockFetchResponse(200, {
+        data: {
+          viewer: {
+            id: 'v1',
+            organization: { id: 'org1', name: 'Acme' },
+            assignedIssues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+          },
+        },
+      });
+    });
+
+    const truncRun = await adapter.fetchIncrementalData(
+      userAId,
+      { accessToken: 'tok', scopes: [LINEAR_READ_SCOPE] },
+      t0
+    );
+    expect(truncRun.partial).toBe(true);
+    expect(truncRun.interruptions).toHaveLength(5);
+    const cont = JSON.parse(truncRun.nextSyncToken!);
+    expect(cont.notificationsDone).toBe(false);
+    expect(cont.notificationsCursor).toBe('np-5');
+
+    const resumeRun = await adapter.fetchIncrementalData(
+      userAId,
+      { accessToken: 'tok', scopes: [LINEAR_READ_SCOPE] },
+      truncRun.nextSyncToken!
+    );
+    expect(resumeRun.partial).toBe(false);
+    expect(resumeRun.interruptions).toHaveLength(2);
+
+    // 3. > MAX_ITEMS (150) within a single page triggers truncation and marks partial
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      mockFetchResponse(200, {
+        data: {
+          viewer: { id: 'v1', organization: { id: 'org1', name: 'Acme' } },
+          notifications: {
+            pageInfo: { hasNextPage: true, endCursor: 'after-150' },
+            nodes: Array.from({ length: 160 }, (_, idx) => ({
+              id: `bulk-${idx}`,
+              type: 'issueMention',
+              createdAt: tSame,
+              issue: {
+                id: `iss-bulk-${idx}`,
+                identifier: `ENG-B${idx}`,
+                title: `Bulk ${idx}`,
+                priority: 3,
+                priorityLabel: 'Medium',
+                url: `https://linear.app/acme/issue/ENG-B${idx}`,
+                updatedAt: tSame,
+              },
+            })),
+          },
+        },
+      })
+    );
+    const maxItemsRun = await adapter.fetchIncrementalData(
+      userAId,
+      { accessToken: 'tok', scopes: [LINEAR_READ_SCOPE] },
+      t0
+    );
+    expect(maxItemsRun.partial).toBe(true);
+    expect(maxItemsRun.interruptions).toHaveLength(150);
+
+    // 4. Partial persistence failure does NOT advance syncCursor
+    const repo = new IntegrationsRepository(app.prisma);
+    const mockLinear = new LinearAdapter();
+    const service = new IntegrationsService(repo, { linear: mockLinear });
+    await repo.upsertConnection({
+      userId: userAId,
+      provider: 'linear',
+      providerAccountId: 'v1',
+      workspaceExternalId: 'org1',
+      accessToken: 'tok',
+      scopes: [LINEAR_READ_SCOPE],
+      status: 'CONNECTED',
+      syncCursor: 'initial-cursor-untouched',
+    });
+
+    vi.spyOn(mockLinear, 'fetchIncrementalData').mockResolvedValueOnce({
+      provider: 'linear',
+      interruptions: [
+        normalizeLinearNotification(
+          {
+            id: 'fail-persist-1',
+            type: 'issueMention',
+            createdAt: tSame,
+            issue: {
+              id: 'iss-fp',
+              identifier: 'ENG-FP',
+              title: 'Will fail persist',
+              priority: 2,
+              priorityLabel: 'High',
+              url: 'https://linear.app/acme/issue/ENG-FP',
+              updatedAt: tSame,
+            },
+          },
+          userAId,
+          { workspaceId: 'org1' }
+        )!,
+      ],
+      calendarBlocks: [],
+      nextSyncToken: 'should-not-persist',
+      partial: false,
+    });
+    vi.spyOn(repo, 'persistNormalizedInterruptionWithDecision').mockRejectedValueOnce(
+      new Error('Simulated DB write failure')
+    );
+
+    await expect(service.runHistoricalSync(userAId, 'linear', 'incremental')).rejects.toThrow(
+      'Simulated DB write failure'
+    );
+    const afterFailConn = await repo.findConnection(userAId, 'linear');
+    expect(afterFailConn?.syncCursor).toBe('initial-cursor-untouched');
+
+    await app.inject({
+      method: 'DELETE',
+      url: '/api/v1/integrations/linear',
+      headers: { cookie: userACookie, origin: 'http://localhost:5173' },
+    });
+  });
 });

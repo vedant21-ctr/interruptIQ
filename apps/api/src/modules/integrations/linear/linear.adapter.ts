@@ -35,43 +35,16 @@ const VIEWER_QUERY = `
   }
 `;
 
-const SYNC_ACTIVITY_QUERY = `
-  query InterruptIqLinearSync($afterNotifications: String, $afterIssues: String, $since: DateTimeOrDuration!) {
+const NOTIFICATIONS_QUERY = `
+  query InterruptIqLinearNotifications($after: String) {
     viewer {
       id
       organization {
         id
         name
       }
-      assignedIssues(
-        first: ${PAGE_SIZE}
-        after: $afterIssues
-        filter: { updatedAt: { gte: $since } }
-      ) {
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
-        nodes {
-          id
-          identifier
-          title
-          priority
-          priorityLabel
-          dueDate
-          url
-          updatedAt
-          assignee { id }
-          state { name type }
-          project { id name }
-          team { id key name }
-        }
-      }
     }
-    notifications(
-      first: ${PAGE_SIZE}
-      after: $afterNotifications
-    ) {
+    notifications(first: ${PAGE_SIZE}, after: $after) {
       pageInfo {
         hasNextPage
         endCursor
@@ -102,6 +75,84 @@ const SYNC_ACTIVITY_QUERY = `
     }
   }
 `;
+
+const ASSIGNED_ISSUES_QUERY = `
+  query InterruptIqLinearAssignedIssues($after: String, $since: DateTimeOrDuration!) {
+    viewer {
+      id
+      organization {
+        id
+        name
+      }
+      assignedIssues(
+        first: ${PAGE_SIZE}
+        after: $after
+        filter: { updatedAt: { gte: $since } }
+      ) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          id
+          identifier
+          title
+          priority
+          priorityLabel
+          dueDate
+          url
+          updatedAt
+          assignee { id }
+          state { name type }
+          project { id name }
+          team { id key name }
+        }
+      }
+    }
+  }
+`;
+
+const OVERLAP_MS = 60_000; // 60s overlap window; idempotent deduplication prevents duplicates
+
+export interface LinearSyncCursor {
+  v: 1;
+  since: string;
+  notificationsCursor?: string | null;
+  notificationsDone?: boolean;
+  issuesCursor?: string | null;
+  issuesDone?: boolean;
+  latestTimestampMs?: number;
+}
+
+export function parseLinearSyncCursor(raw: string): LinearSyncCursor {
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as Partial<LinearSyncCursor>;
+      if (parsed && parsed.v === 1 && typeof parsed.since === 'string') {
+        return {
+          v: 1,
+          since: parsed.since,
+          notificationsCursor: parsed.notificationsCursor ?? null,
+          notificationsDone: Boolean(parsed.notificationsDone),
+          issuesCursor: parsed.issuesCursor ?? null,
+          issuesDone: Boolean(parsed.issuesDone),
+          latestTimestampMs:
+            typeof parsed.latestTimestampMs === 'number' ? parsed.latestTimestampMs : undefined,
+        };
+      }
+    } catch {
+      // Fall through to ISO timestamp handling
+    }
+  }
+  return {
+    v: 1,
+    since: raw,
+    notificationsCursor: null,
+    notificationsDone: false,
+    issuesCursor: null,
+    issuesDone: false,
+  };
+}
 
 export class LinearAdapter implements IntegrationAdapter {
   readonly providerId = 'linear' as const;
@@ -394,46 +445,37 @@ export class LinearAdapter implements IntegrationAdapter {
   private async syncSince(
     userId: string,
     tokens: OAuthTokens,
-    sinceIso: string
+    rawCursor: string
   ): Promise<NormalizedSyncResult> {
-    const sinceMs = Date.parse(sinceIso);
+    const cursorState = parseLinearSyncCursor(rawCursor);
+    const sinceMs = Date.parse(cursorState.since);
     const interruptions: NormalizedSyncResult['interruptions'] = [];
     const seenNotificationIssueIds = new Set<string>();
 
-    let afterNotifications: string | null = null;
-    let afterIssues: string | null = null;
-    let hasMoreNotifications = true;
-    let hasMoreIssues = true;
-    let pageCount = 0;
+    let notificationsCursor: string | null = cursorState.notificationsCursor ?? null;
+    let notificationsDone = Boolean(cursorState.notificationsDone);
+    let issuesCursor: string | null = cursorState.issuesCursor ?? null;
+    let issuesDone = Boolean(cursorState.issuesDone);
+    let latestTimestampMs = cursorState.latestTimestampMs ?? (Number.isNaN(sinceMs) ? 0 : sinceMs);
+
+    let totalPagesUsed = 0;
     let truncated = false;
-    let latestTimestampMs = Number.isNaN(sinceMs) ? 0 : sinceMs;
 
-    type LinearSyncResponse = {
-      viewer?: {
-        id?: string;
-        organization?: { id?: string; name?: string };
-        assignedIssues?: {
+    const seenNotifCursors = new Set<string>();
+    const seenIssueCursors = new Set<string>();
+
+    // 1. Independently paginate notifications until done or bounded cap reached
+    while (!notificationsDone && totalPagesUsed < MAX_PAGES && interruptions.length < MAX_ITEMS) {
+      totalPagesUsed += 1;
+      const data: {
+        viewer?: { id?: string; organization?: { id?: string; name?: string } };
+        notifications?: {
           pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
-          nodes?: RawLinearIssue[];
+          nodes?: RawLinearNotification[];
         };
-      };
-      notifications?: {
-        pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
-        nodes?: RawLinearNotification[];
-      };
-    };
-
-    while ((hasMoreNotifications || hasMoreIssues) && pageCount < MAX_PAGES) {
-      pageCount += 1;
-      const data: LinearSyncResponse = await this.graphqlQuery<LinearSyncResponse>(
-        tokens.accessToken,
-        SYNC_ACTIVITY_QUERY,
-        {
-          afterNotifications: hasMoreNotifications ? afterNotifications : null,
-          afterIssues: hasMoreIssues ? afterIssues : null,
-          since: sinceIso,
-        }
-      );
+      } = await this.graphqlQuery(tokens.accessToken, NOTIFICATIONS_QUERY, {
+        after: notificationsCursor,
+      });
 
       const ctx: LinearWorkspaceContext = {
         viewerId: data.viewer?.id || tokens.providerAccountId,
@@ -441,18 +483,26 @@ export class LinearAdapter implements IntegrationAdapter {
         workspaceName: data.viewer?.organization?.name,
       };
 
-      const notifNodes = hasMoreNotifications ? data.notifications?.nodes || [] : [];
-      let reachedOlderNotifications = false;
-      for (const notif of notifNodes) {
+      const nodes = data.notifications?.nodes || [];
+      let allOlderThanWindow = nodes.length > 0;
+      let hitItemCap = false;
+
+      for (const notif of nodes) {
         const createdMs = Date.parse(notif.createdAt);
-        if (!Number.isNaN(createdMs) && !Number.isNaN(sinceMs) && createdMs < sinceMs) {
-          reachedOlderNotifications = true;
-          break;
+        if (Number.isNaN(createdMs) || Number.isNaN(sinceMs) || createdMs >= sinceMs) {
+          allOlderThanWindow = false;
+        } else {
+          // Do not assume strict global ordering within a page; skip old items and only stop
+          // paginating once an entire page falls before the window.
+          continue;
         }
+
         if (interruptions.length >= MAX_ITEMS) {
+          hitItemCap = true;
           truncated = true;
           break;
         }
+
         const normalized = normalizeLinearNotification(notif, userId, ctx);
         if (normalized) {
           interruptions.push(normalized);
@@ -465,9 +515,54 @@ export class LinearAdapter implements IntegrationAdapter {
         }
       }
 
-      const issueNodes = hasMoreIssues ? data.viewer?.assignedIssues?.nodes || [] : [];
-      for (const issue of issueNodes) {
+      const hasNextPage = Boolean(data.notifications?.pageInfo?.hasNextPage);
+      const endCursor = data.notifications?.pageInfo?.endCursor || null;
+
+      if (hitItemCap) {
+        // Keep notificationsCursor before the unconsumed remainder so next run can resume
+        notificationsDone = false;
+        truncated = true;
+        break;
+      }
+
+      if (!hasNextPage || allOlderThanWindow || !endCursor || seenNotifCursors.has(endCursor)) {
+        notificationsDone = true;
+        notificationsCursor = null;
+      } else {
+        seenNotifCursors.add(endCursor);
+        notificationsCursor = endCursor;
+      }
+    }
+
+    // 2. Independently paginate assignedIssues until done or bounded cap reached
+    while (!issuesDone && totalPagesUsed < MAX_PAGES && interruptions.length < MAX_ITEMS) {
+      totalPagesUsed += 1;
+      const data: {
+        viewer?: {
+          id?: string;
+          organization?: { id?: string; name?: string };
+          assignedIssues?: {
+            pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+            nodes?: RawLinearIssue[];
+          };
+        };
+      } = await this.graphqlQuery(tokens.accessToken, ASSIGNED_ISSUES_QUERY, {
+        after: issuesCursor,
+        since: cursorState.since,
+      });
+
+      const ctx: LinearWorkspaceContext = {
+        viewerId: data.viewer?.id || tokens.providerAccountId,
+        workspaceId: data.viewer?.organization?.id || tokens.workspaceExternalId,
+        workspaceName: data.viewer?.organization?.name,
+      };
+
+      const nodes = data.viewer?.assignedIssues?.nodes || [];
+      let hitItemCap = false;
+
+      for (const issue of nodes) {
         if (interruptions.length >= MAX_ITEMS) {
+          hitItemCap = true;
           truncated = true;
           break;
         }
@@ -484,28 +579,55 @@ export class LinearAdapter implements IntegrationAdapter {
         }
       }
 
-      const notifNext: boolean =
-        Boolean(data.notifications?.pageInfo?.hasNextPage) && !reachedOlderNotifications;
-      const issueNext: boolean = Boolean(data.viewer?.assignedIssues?.pageInfo?.hasNextPage);
-      afterNotifications = notifNext ? data.notifications?.pageInfo?.endCursor || null : null;
-      afterIssues = issueNext ? data.viewer?.assignedIssues?.pageInfo?.endCursor || null : null;
-      hasMoreNotifications = Boolean(afterNotifications);
-      hasMoreIssues = Boolean(afterIssues);
+      const hasNextPage = Boolean(data.viewer?.assignedIssues?.pageInfo?.hasNextPage);
+      const endCursor = data.viewer?.assignedIssues?.pageInfo?.endCursor || null;
 
-      if (interruptions.length >= MAX_ITEMS && (hasMoreNotifications || hasMoreIssues)) {
+      if (hitItemCap) {
+        issuesDone = false;
         truncated = true;
         break;
       }
+
+      if (!hasNextPage || !endCursor || seenIssueCursors.has(endCursor)) {
+        issuesDone = true;
+        issuesCursor = null;
+      } else {
+        seenIssueCursors.add(endCursor);
+        issuesCursor = endCursor;
+      }
     }
 
-    if (pageCount >= MAX_PAGES && (hasMoreNotifications || hasMoreIssues)) {
+    if (!notificationsDone || !issuesDone) {
       truncated = true;
     }
 
-    const nextSyncToken =
-      !truncated && latestTimestampMs > 0
-        ? new Date(latestTimestampMs + 1).toISOString()
-        : undefined;
+    let nextSyncToken: string;
+    if (truncated) {
+      // Persist durable continuation state so the next sync resumes where this bounded run stopped
+      const continuation: LinearSyncCursor = {
+        v: 1,
+        since: cursorState.since,
+        notificationsCursor,
+        notificationsDone,
+        issuesCursor,
+        issuesDone,
+        latestTimestampMs,
+      };
+      nextSyncToken = JSON.stringify(continuation);
+    } else {
+      // Use a bounded 60s overlap instead of +1ms so same-timestamp or slightly skewed updates
+      // are never skipped; deterministic providerEventId prevents duplicate records.
+      const nextSinceMs = Math.max(0, latestTimestampMs - OVERLAP_MS);
+      const nextWindow: LinearSyncCursor = {
+        v: 1,
+        since: new Date(nextSinceMs).toISOString(),
+        notificationsCursor: null,
+        notificationsDone: false,
+        issuesCursor: null,
+        issuesDone: false,
+      };
+      nextSyncToken = JSON.stringify(nextWindow);
+    }
 
     return {
       provider: 'linear',
@@ -513,8 +635,9 @@ export class LinearAdapter implements IntegrationAdapter {
       calendarBlocks: [],
       nextSyncToken,
       partial: truncated,
-      coverageNotes:
-        'Synced authorized Linear inbox notifications and assigned issue updates using read-only OAuth scope.',
+      coverageNotes: truncated
+        ? 'Partially synced Linear notifications and assigned issues; continuation cursor saved for automatic resumption.'
+        : 'Synced authorized Linear inbox notifications and assigned issue updates using read-only OAuth scope.',
     };
   }
 
